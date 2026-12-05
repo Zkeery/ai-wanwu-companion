@@ -14,6 +14,7 @@ import AuthModal from './auth-modal';
 import PublicationDialog from './publication-dialog';
 import { clearCollectionPosition, readCollectionPosition, rememberCollectionPosition } from '@/lib/collection-position';
 import { themeName } from '@/lib/themes';
+import { preloadLivingTextures } from '@/lib/living-asset-preload';
 
 const examples = [
   { id: 'pencil', name: '小彩', object: '彩色铅笔' },
@@ -50,6 +51,7 @@ export default function Collection() {
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const positionRestored = useRef(false);
   const [sharing, setSharing] = useState<number | null>(null);
+  useEffect(() => { preloadLivingTextures(); }, []);
   useEffect(() => {
     let active = true;
     (async () => {

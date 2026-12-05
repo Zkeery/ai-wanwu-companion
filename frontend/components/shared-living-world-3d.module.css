@@ -14,6 +14,12 @@
 @media(max-width:600px),(pointer:coarse){.courtyard{height:auto;aspect-ratio:3/2}.homeItem{font-size:30px}.courtyard .badge{padding:5px 9px;font-size:11px}}
 
 .courtyard .labels :global(.living3d-name){max-width:min(112px,15vw);box-sizing:border-box;overflow:hidden;text-overflow:ellipsis}
+.roam .worldControls,.roam .tools,.roam .companions,.roam .note,.roam .actionMenu,.roam .floorSync{display:none}
+.roam .labels :global(.living3d-name){display:none}
+.roam .spatial{height:min(78vh,860px);background:#140f24}
+.pageFrame{position:fixed;inset:0;z-index:30;margin:0;overflow:hidden;background:#120e22}
+.pageFrame .worldStage,.pageFrame .spatial{height:100%}
+.pageFrame .spatial{border:0;border-radius:0}
 
 /* Saved props share the courtyard scale instead of a fixed icon size. */
 .courtyard{container-type:inline-size}

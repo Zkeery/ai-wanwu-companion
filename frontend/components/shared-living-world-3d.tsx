@@ -19,6 +19,8 @@ import {errorText} from '@/lib/api';
 import { describeCompanionPresence, type GatheringCompanionPresence } from '@/lib/gathering-presence';
 import type {VillaActivity} from '@/lib/living-villa-floor-life';
 import styles from './shared-living-world-3d.module.css';
+import LivingRoamHud from './living-roam-hud';
+import type { RoamEffectTier, RoamQualityMode } from '@/lib/living-roam-rig';
 
 const activities: Record<string, string> = { arriving: '刚刚到达', rest: '休息', sleep: '睡觉', walk: '散步', observe: '观察', talk: '相聚', tea:'喝茶', television:'看电视', mahjong:'打麻将', bench:'长椅休息' };
 const mahjongPhases:Record<string,string>={waiting:'等待四位伙伴入座',exchange:'正在换三张',dingque:'正在定缺',draw:'正在摸牌',hold:'正在选牌',discard:'正在出牌',claim:'正在应牌',win:'胡牌，其他伙伴继续',ended:'本局结束'};
@@ -39,8 +41,8 @@ function createWorldReadiness() {
   };
 }
 type Props = { gathering: Gathering; focusedId: number | null; onSelect: (id: number) => void; animate: boolean; room?: boolean; bedroom?: boolean;
-  onFloorOccupancyChange?: (ids: readonly number[]) => void; onCompanionPresenceChange?: (values: readonly GatheringCompanionPresence[]) => void; floorKind?:'shared'|'private'; sharedMahjongSnapshot?: PublicSharedMahjongSnapshot | null; emptyMessage?: string; persistentWorld?: boolean; onLeisureAction?: (request: LivingLeisureRequest) => Promise<void> | void; visualStyle?: 'classic' | 'realistic'; localLeisurePreview?: boolean; localRoomTransitions?: boolean; localCompanionDoors?: boolean; localReferenceVilla?: boolean; localNaturalWorld?:boolean; localNaturalLeisure?:boolean; localSpeechClips?:Readonly<Record<string,string>>; localQuietAudio?:boolean; localMahjongGame?:boolean; localMahjongRules?:'basic'|'sichuan'; initialLeisure?: readonly {activity:HomeLeisureActivity;actorIds:number[]}[]; view?: HomeWorldView; onFocusView?: (view: HomeWorldView) => void; onPausedChange?: (paused: boolean) => void; busy?: boolean; onActivity?: (id: number, activity: ManualActivity) => Promise<void> | void };
-export default function SharedLivingWorld3D({ gathering, focusedId, onSelect, animate, room = false, bedroom = false, view, onFocusView, onPausedChange, busy = false, onActivity, onFloorOccupancyChange, onCompanionPresenceChange, floorKind, sharedMahjongSnapshot, emptyMessage, persistentWorld = false, onLeisureAction, visualStyle: requestedVisualStyle = 'classic', localLeisurePreview: previewLeisure = false, localRoomTransitions: previewTransitions = false, localCompanionDoors: previewDoors = false, localReferenceVilla: previewVilla = false, localNaturalWorld: previewNatural = false, localNaturalLeisure: previewNaturalLeisure = false, localSpeechClips, localQuietAudio: previewQuietAudio = false, localMahjongGame = false, localMahjongRules = 'basic', initialLeisure }: Props) {
+  onFloorOccupancyChange?: (ids: readonly number[]) => void; onCompanionPresenceChange?: (values: readonly GatheringCompanionPresence[]) => void; floorKind?:'shared'|'private'; sharedMahjongSnapshot?: PublicSharedMahjongSnapshot | null; emptyMessage?: string; persistentWorld?: boolean; onLeisureAction?: (request: LivingLeisureRequest) => Promise<void> | void; visualStyle?: 'classic' | 'realistic'; localLeisurePreview?: boolean; localRoomTransitions?: boolean; localCompanionDoors?: boolean; localReferenceVilla?: boolean; localNaturalWorld?:boolean; localNaturalLeisure?:boolean; localSpeechClips?:Readonly<Record<string,string>>; localQuietAudio?:boolean; localMahjongGame?:boolean; localMahjongRules?:'basic'|'sichuan'; initialLeisure?: readonly {activity:HomeLeisureActivity;actorIds:number[]}[]; view?: HomeWorldView; onFocusView?: (view: HomeWorldView) => void; onPausedChange?: (paused: boolean) => void; busy?: boolean; onActivity?: (id: number, activity: ManualActivity) => Promise<void> | void; roam?: boolean; roamChat?: 'navigate' | 'local'; roamFrame?: 'embed' | 'page'; roamQuality?: RoamQualityMode; onArrange?: () => void };
+export default function SharedLivingWorld3D({ gathering, focusedId, onSelect, animate, room = false, bedroom = false, view, onFocusView, onPausedChange, busy = false, onActivity, onFloorOccupancyChange, onCompanionPresenceChange, floorKind, sharedMahjongSnapshot, emptyMessage, persistentWorld = false, onLeisureAction, visualStyle: requestedVisualStyle = 'classic', localLeisurePreview: previewLeisure = false, localRoomTransitions: previewTransitions = false, localCompanionDoors: previewDoors = false, localReferenceVilla: previewVilla = false, localNaturalWorld: previewNatural = false, localNaturalLeisure: previewNaturalLeisure = false, localSpeechClips, localQuietAudio: previewQuietAudio = false, localMahjongGame = false, localMahjongRules = 'basic', initialLeisure, roam = false, roamChat = 'navigate', roamFrame = 'embed', roamQuality = 'auto', onArrange }: Props) {
   const persistent = persistentLivingScope(gathering, persistentWorld);
   const visualStyle = persistent ? 'realistic' : requestedVisualStyle;
   const localQuietAudio = persistent || previewQuietAudio;
@@ -124,10 +126,29 @@ export default function SharedLivingWorld3D({ gathering, focusedId, onSelect, an
   const [failed, setFailed] = useState(false), [paused, setPaused] = useState(false), [attempt, setAttempt] = useState(0);
   const [readiness] = useState(createWorldReadiness);
   const ready = useSyncExternalStore(readiness.subscribe, readiness.getSnapshot, readiness.getServerSnapshot);
-  const showControls = mobileControls || (!failed && (!persistent || ready));
+  const showControls = !roam && (mobileControls || (!failed && (!persistent || ready)));
+  const [roamRead, setRoamRead] = useState<{ nearName: string; intro: boolean; tier: RoamEffectTier; pending: boolean }>({ nearName: '', intro: true, tier: 'full', pending: true });
+  useEffect(() => {
+    if (!roam) return;
+    let frame = 0;
+    const tick = () => {
+      const element = host.current;
+      if (element) {
+        const nearName = element.dataset.roamNearName ?? '';
+        const intro = element.dataset.roamIntro !== 'false';
+        const tier: RoamEffectTier = element.dataset.effectTier === 'reduced' ? 'reduced' : 'full';
+        const pending = element.dataset.texturePending !== undefined && element.dataset.texturePending !== '0';
+        setRoamRead(previous => previous.nearName === nearName && previous.intro === intro && previous.tier === tier && previous.pending === pending ? previous : { nearName, intro, tier, pending });
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [roam, attempt]);
   useEffect(()=>{floorMoving.current=animate&&!busy&&!paused&&!failed;},[animate,busy,paused,failed]);
   useEffect(()=>{leisureNavigate.current=kind=>{const next=kind==='television'?'indoor':'outdoor';if(kind==='television'&&architecture.mode==='exterior')return;setLocalView(next);onFocusView?.(next);setArchitecture(previous=>({...previous,mode:kind==='television'?'interior':naturalLeisureEnabled?'exterior':previous.mode}));setLeisureFocus(previous=>({kind,sequence:(previous?.sequence??0)+1}));};},[onFocusView,architecture.mode,naturalLeisureEnabled]);
   useEffect(() => { select.current = id => {
+    if (roam) { onSelect(id); return; }
     const companion = gathering.companions.find(c => c.id === id);
     const visit = floorLives.find(v => v.id === id && v.phase !== 'returned');
     if (referenceVillaEnabled) {
@@ -142,19 +163,19 @@ export default function SharedLivingWorld3D({ gathering, focusedId, onSelect, an
       && gathering.companions.length === 1 && companion && currentArea(companion) === 'outdoor') {
       world.current?.reset(); world.current?.zoom(.55);
     }
-  }; }, [onSelect, gathering, home,currentArea,leisureEnabled,floorLives,referenceVillaEnabled,upperScope,persistent,mobileControls,architecture.mode,readiness]);
+  }; }, [onSelect, gathering, home,currentArea,leisureEnabled,floorLives,referenceVillaEnabled,upperScope,persistent,mobileControls,architecture.mode,readiness,roam]);
   useEffect(() => {
     const element = host.current; if (!element || !labels.current) return;
     let active = true, broken = false;doorWrites.current={scope:doorScope,values:{}};
     const lost = () => { broken = true; readiness.set(false); setFailed(true); }; element.addEventListener('living3d-lost', lost);
-    try { const changed = (id: HomeWorldDoorId, open: boolean, source?:'manual'|'companion') => {if(!active)return;if(doorWrites.current.scope===doorScope)doorWrites.current.values[id]=open;setDoors(previous => previous[id] === open ? previous : { ...previous, [id]: open });if(source!=='companion'&&(leisureEnabled||naturalIndoor)&&id==='home-main-entry-door'&&open){setLeisureFocus(null);setArchitecture(previous=>({...previous,mode:'interior'}));setLocalView('indoor');onFocusView?.('indoor');}}; world.current = visualStyle === 'realistic' ? createLivingWorld(element, labels.current, gathering, id => select.current(id), changed, { cartoonScene: persistent && (window.matchMedia ? !window.matchMedia('(max-width: 600px), (pointer: coarse)').matches : window.innerWidth > 600), strictLeisureContacts:leisureEnabled,persistentWorld:persistent,onLeisureRequest:request=>{if(active)leisureRequest.current(request);},realistic: true, localNaturalWorld:naturalEnabled, localNaturalLeisure:naturalLeisureEnabled, localLeisurePreview: leisureEnabled, localRoomTransitions, localCompanionDoors:companionDoorsEnabled, localReferenceVilla:referenceVillaEnabled, localSpeechClips:leisureEnabled?localSpeechClips:undefined, localQuietAudio, localMahjongGame, localMahjongRules, onLocalMahjongChange:state=>{if(active)setLocalMahjongInfo(state?{scope:gathering.id,rules:state.rules??localMahjongRules,status:state.status,phase:state.phase,wallRemaining:state.wallRemaining,players:state.players.map(player=>({actorId:player.actorId,won:player.won===true,missingSuit:player.missingSuit??null,score:Number.isInteger(player.score)?player.score??0:0}))}:null);}, onSpeechChange:state=>{if(active)setSpeechStatus(state.status);}, localFloorStorage:!persistent,onFloorSaveChange:status=>{if(active)setFloorSave(status);},onFloorLifeChange:state=>{if(active)setFloorLives(state);}, onJourneyChange:state=>{if(active)setPresence(state);}, initialLeisure, onLeisureChange: (state,kind,error)=>{setLeisureState(state);setLeisureError(error?({insufficient_actors:'空闲伙伴不够，请先带伙伴来，或点选一位伙伴。',insufficient_seats:'这里没有足够的空座位。',seat_blocked:'这里的座位或通道被布置挡住了，调整布置后再试。',seat_busy:'座位已被使用，请先结束原活动。',actor_busy:'这位伙伴正在另一项休闲中，请先结束。',actor_unavailable:'这位伙伴暂时不能参与。',forbidden:'这位伙伴的活动由它的主人安排。'}[error]??'这项活动暂时无法安排。'):'');if(kind)leisureNavigate.current(kind);} }) : createLivingWorld(element, labels.current, gathering, id => select.current(id), changed); }
+    try { const changed = (id: HomeWorldDoorId, open: boolean, source?:'manual'|'companion') => {if(!active)return;if(doorWrites.current.scope===doorScope)doorWrites.current.values[id]=open;setDoors(previous => previous[id] === open ? previous : { ...previous, [id]: open });if(source!=='companion'&&(leisureEnabled||naturalIndoor)&&id==='home-main-entry-door'&&open){setLeisureFocus(null);setArchitecture(previous=>({...previous,mode:'interior'}));setLocalView('indoor');onFocusView?.('indoor');}}; world.current = visualStyle === 'realistic' ? createLivingWorld(element, labels.current, gathering, id => select.current(id), changed, { cartoonScene: persistent && (window.matchMedia ? !window.matchMedia('(max-width: 600px), (pointer: coarse)').matches : window.innerWidth > 600), strictLeisureContacts:leisureEnabled,persistentWorld:persistent,onLeisureRequest:request=>{if(active)leisureRequest.current(request);},realistic: true, localNaturalWorld:naturalEnabled, localNaturalLeisure:naturalLeisureEnabled, localLeisurePreview: leisureEnabled, localRoomTransitions, localCompanionDoors:companionDoorsEnabled, localReferenceVilla:referenceVillaEnabled, localSpeechClips:leisureEnabled?localSpeechClips:undefined, localQuietAudio, localMahjongGame, localMahjongRules, onLocalMahjongChange:state=>{if(active)setLocalMahjongInfo(state?{scope:gathering.id,rules:state.rules??localMahjongRules,status:state.status,phase:state.phase,wallRemaining:state.wallRemaining,players:state.players.map(player=>({actorId:player.actorId,won:player.won===true,missingSuit:player.missingSuit??null,score:Number.isInteger(player.score)?player.score??0:0}))}:null);}, onSpeechChange:state=>{if(active)setSpeechStatus(state.status);}, localFloorStorage:!persistent,onFloorSaveChange:status=>{if(active)setFloorSave(status);},onFloorLifeChange:state=>{if(active)setFloorLives(state);}, onJourneyChange:state=>{if(active)setPresence(state);}, roam, roamQuality, initialLeisure, onLeisureChange: (state,kind,error)=>{setLeisureState(state);setLeisureError(error?({insufficient_actors:'空闲伙伴不够，请先带伙伴来，或点选一位伙伴。',insufficient_seats:'这里没有足够的空座位。',seat_blocked:'这里的座位或通道被布置挡住了，调整布置后再试。',seat_busy:'座位已被使用，请先结束原活动。',actor_busy:'这位伙伴正在另一项休闲中，请先结束。',actor_unavailable:'这位伙伴暂时不能参与。',forbidden:'这位伙伴的活动由它的主人安排。'}[error]??'这项活动暂时无法安排。'):'');if(kind)leisureNavigate.current(kind);} }) : createLivingWorld(element, labels.current, gathering, id => select.current(id), changed); }
     catch { broken = true; }
     readiness.set(!broken && world.current !== null);
     queueMicrotask(()=>{if(active){setFailed(broken);setLeisureFocus(null);setLifeSound(false);if(!presenceEnabled)setPresence(null);}});
     return () => { active = false; readiness.set(false); element.removeEventListener('living3d-lost', lost); world.current?.dispose(); world.current = null; };
     // The parent remounts for a different account or space; snapshots update below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt, persistent, visualStyle, leisureEnabled, naturalEnabled, naturalLeisureEnabled, localRoomTransitions, companionDoorsEnabled, referenceVillaEnabled, localSpeechClips, localQuietAudio, localMahjongGame, localMahjongRules, gathering.id, gathering.me, gathering.scene_type]);
+  }, [attempt, persistent, visualStyle, leisureEnabled, naturalEnabled, naturalLeisureEnabled, localRoomTransitions, companionDoorsEnabled, referenceVillaEnabled, localSpeechClips, localQuietAudio, localMahjongGame, localMahjongRules, gathering.id, gathering.me, gathering.scene_type, roam, roamQuality]);
   useEffect(() => {
     bubbleClock.observe(gathering, home ? 'all' : 'outdoor', Date.now() / 1000);
     world.current?.setBubbleReceipts?.(bubbleClock.receipts);
@@ -236,7 +257,7 @@ export default function SharedLivingWorld3D({ gathering, focusedId, onSelect, an
     catch (e) { setMenuError(errorText(e)); }
     finally { menuLock.current = false; setMenuSending(false); }
   }
-  return <section className={styles.world} aria-label="共同生活场景" data-world-mode={persistent?'saved':'preview'} data-season={gathering.season ?? 'base'}>
+  return <section className={`${styles.world}${roam ? ` ${styles.roam}` : ''}${roamFrame === 'page' ? ` ${styles.pageFrame}` : ''}`} aria-label="共同生活场景" data-world-mode={persistent?'saved':'preview'} data-season={gathering.season ?? 'base'}>
     <div className={styles.worldStage} data-controls-layout={mobileControls ? 'mobile' : 'desktop'}>
     <div className={styles.viewport+' '+styles.spatial} data-presentation={home ? 'home-world' : 'world-3d'} data-focus-view={dwelling ? cameraView : 'outdoor'} data-house-view={dwelling ? houseView : undefined} data-visual-style={visualStyle}>
       <div ref={host} className={styles.canvas} data-testid="living3d-canvas" />
@@ -245,6 +266,7 @@ export default function SharedLivingWorld3D({ gathering, focusedId, onSelect, an
         {!mobileControls && <><span className={styles.fallbackLabel}>伙伴的住处 · 图片预览</span><div className={styles.standees}>{gathering.companions.map(companion => <figure key={companion.id} className={styles.standee}>{companion.portrait ? <PrivateImage src={companion.portrait} alt={`${companion.name}的图片立牌`} /> : <span className={styles.standeePlaceholder}>{companion.name.slice(0, 1)}</span>}<figcaption>{companion.name}</figcaption></figure>)}</div></>}
         <p role="status">{mobileControls ? '立体画面暂时无法显示，伙伴和住处记录都已保留。' : '当前无法打开立体画面，先用图片陪你。伙伴和住处记录都已保留。'}</p><button className="button" onClick={() => { readiness.set(false); setFailed(false); setAttempt(n => n + 1); }}>重新打开立体画面</button></div>}
       {!gathering.companions.length && <p className={styles.empty}>{emptyMessage ?? '家园已准备好，从下方带一位已有伙伴来相聚。'}</p>}
+      {roam && <LivingRoamHud gathering={gathering} ready={ready} failed={failed} paused={paused} soundOn={lifeSound} upstairs={upperFloorView} canUpstairs={referenceVillaEnabled} nearName={roamRead.nearName} intro={roamRead.intro} tier={roamRead.tier} texturePending={roamRead.pending} chat={roamChat} onArrange={onArrange} onFocusCompanion={id => select.current(id)} onPause={() => { const next = !paused; setPaused(next); onPausedChange?.(next); }} onSkipIntro={() => world.current?.skipRoamIntro()} onQuality={mode => world.current?.setRoamQuality(mode)} onUpstairs={() => { setLeisureFocus(null); setUpperFloor({ scope: upperScope, enabled: !upperFloorView }); }} onSound={() => { void (async () => { setSoundBusy(true); try { const on = await world.current?.setLifeAudio?.(!lifeSound); setLifeSound(!!on); } finally { setSoundBusy(false); } })(); }} />}
     </div>
     {showControls && <div className={styles.worldControls} role="group" aria-label="家园查看与房门">
       {dwelling && !upperFloorView ? <div className={styles.regions} role="group" aria-label="家园镜头"><button type="button" aria-pressed={cameraView === 'overview'} onClick={() => chooseView('overview')}>看全景</button>{(['outdoor', 'indoor', 'bedroom'] as const).filter(area=>!(leisureEnabled||naturalIndoor)||houseView==='interior'||area==='outdoor').map(area => <button key={area} type="button" aria-pressed={cameraView === area} onClick={() => chooseView(area)}>{areaNames[area]}<span>{gathering.companions.filter(c => currentArea(c) === area && !floorLives.some(v=>v.id===c.id&&v.floor===2)).length}</span></button>)}</div>

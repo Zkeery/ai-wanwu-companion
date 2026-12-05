@@ -82,6 +82,8 @@ describe('optional local realistic home surfaces', () => {
     expect(material.normalMap).toBe(loads[1].texture); expect(material.map).toBeNull();
     expect(material.color.getHexString()).toBe('688346'); expect(material.version).toBeGreaterThan(version);
     loads[0].failure(); loads[2].success();
+    expect(loads[3].url).toMatch(/_diff_1k\.jpg$/);
+    loads[3].failure();
     expect(material.map).toBeNull(); expect(material.color.getHexString()).toBe('688346');
     expect(material.roughnessMap).toBe(loads[2].texture);
     expect(library.status).toEqual({pending:0,loaded:2,failed:1,unavailable:0});
@@ -92,7 +94,7 @@ describe('optional local realistic home surfaces', () => {
 
   it('binds a successful diffuse image after a failed normal map without losing its original ownership', () => {
     const library=createHomeMaterials(), material=library.material('paving','#baaa87');
-    loads[1].failure(); loads[0].success();
+    loads[1].failure(); loads[3].failure(); loads[0].success();
     expect(material.color.getHex()).toBe(0xffffff);expect(material.map).toBe(loads[0].texture);expect(material.normalMap).toBeNull();
     const temporary=new THREE.Group();temporary.add(new THREE.Mesh(new THREE.BoxGeometry(),material));roots.add(temporary);
     const spies=loads.map(load=>vi.spyOn(load.texture,'dispose'));disposeLivingObject(temporary);roots.delete(temporary);
@@ -122,7 +124,7 @@ describe('optional local realistic home surfaces', () => {
     expect(loaderState.constructed).toBe(1);
     expect(new Set(loads.map(load => load.url)).size).toBe(15);
     for (const load of loads) {
-      expect(load.url).toMatch(/^\/home-realistic\/polyhaven\/(wood_floor|old_stone_wall|clay_roof_tiles_02|rectangular_paving|grass_ground)\/\1_(diff|nor_gl|rough)_1k\.jpg$/);
+      expect(load.url).toMatch(/^\/home-realistic\/polyhaven\/(wood_floor|old_stone_wall|clay_roof_tiles_02|rectangular_paving|grass_ground)\/\1_(diff|nor_gl|rough)_1k\.webp$/);
       expect(textures.has(load.texture)).toBe(true);
       expect(load.texture.wrapS).toBe(THREE.RepeatWrapping);
       expect(load.texture.wrapT).toBe(THREE.RepeatWrapping);
@@ -141,11 +143,11 @@ describe('optional local realistic home surfaces', () => {
 
   it('reports actual image success and failure exactly once without counting procedural bumps as downloaded', () => {
     const notify = vi.fn(), root = world(true, notify), status = root.userData.homeTextureStatus;
-    loads.slice(0, 14).forEach(load => load.success()); loads[14].failure();
+    loads.slice(0, 14).forEach(load => load.success()); loads[14].failure(); loads[15].failure();
     expect(root.userData.homeTextureStatus).toBe(status);
     expect(status).toEqual({ pending: 0, loaded: 14, failed: 1, unavailable: 0 });
     expect(notify).toHaveBeenCalledTimes(15);
-    loads[0].success(); loads[14].failure(); loads[14].success();
+    loads[0].success(); loads[14].failure(); loads[14].success(); loads[15].success();
     expect(status).toEqual({ pending: 0, loaded: 14, failed: 1, unavailable: 0 });
     expect(notify).toHaveBeenCalledTimes(15);
     expect(loads[0].texture.userData.homeTextureState).toBe('loaded');

@@ -1,0 +1,131 @@
+export type RoamBounds = { minX: number; maxX: number; minZ: number; maxZ: number };
+export type RoamObstacle = RoamBounds;
+export type RoamCompanion = { id: number; name: string; x: number; z: number; yaw: number; preferred?: boolean };
+export type RoamQualityMode = 'auto' | 'full' | 'reduced';
+export type RoamEffectTier = 'full' | 'reduced';
+
+export type RoamFrame = {
+  camera: { x: number; y: number; z: number };
+  look: { x: number; y: number; z: number };
+  near: { id: number; name: string } | null;
+  intro: boolean;
+  quality: RoamEffectTier;
+  player: { x: number; z: number; yaw: number };
+};
+
+const INTRO_SECONDS = 3.2;
+const WALK_SPEED = 2.35;
+const BODY_RADIUS = 0.42;
+const NEAR_DISTANCE = 1.85;
+const MIN_DISTANCE = 2.4;
+const MAX_DISTANCE = 8.2;
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function smooth(t: number) {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+}
+
+function blocked(x: number, z: number, obstacles: readonly RoamObstacle[]) {
+  return obstacles.some(obstacle => x > obstacle.minX - BODY_RADIUS && x < obstacle.maxX + BODY_RADIUS && z > obstacle.minZ - BODY_RADIUS && z < obstacle.maxZ + BODY_RADIUS);
+}
+
+/** Third-person yard walk. The visitor starts on the path, facing a companion and the house beyond. */
+export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode = 'auto') {
+  let x = (bounds.minX + bounds.maxX) / 2;
+  let z = bounds.maxZ - 1.2;
+  let yaw = Math.PI;
+  let pitch = 0.06;
+  let distance = 5.4;
+  let spawned = false;
+  let introLeft = INTRO_SECONDS;
+  let mode = qualityMode;
+  let tier: RoamEffectTier = qualityMode === 'reduced' ? 'reduced' : 'full';
+  let slow = 0;
+  let grace = 8;
+  let coarse = false;
+  try { coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 900px), (pointer: coarse)').matches === true; } catch { coarse = false; }
+  if (mode === 'auto' && coarse) tier = 'reduced';
+
+  function place(companions: readonly RoamCompanion[]) {
+    const lead = companions.find(companion => companion.preferred) ?? companions[0];
+    if (!lead) return;
+    x = clamp(lead.x + Math.sin(lead.yaw) * 1.75, bounds.minX + BODY_RADIUS, bounds.maxX - BODY_RADIUS);
+    z = clamp(lead.z + Math.cos(lead.yaw) * 1.75, bounds.minZ + BODY_RADIUS, bounds.maxZ - BODY_RADIUS);
+    yaw = Math.atan2(lead.x - x, lead.z - z);
+    spawned = true;
+  }
+
+  function followPose() {
+    const lookX = x + Math.sin(yaw) * 1.35;
+    const lookZ = z + Math.cos(yaw) * 1.35;
+    const lookY = 1.2 + pitch * 0.35;
+    const cameraX = x - Math.sin(yaw) * distance * Math.cos(pitch);
+    const cameraZ = z - Math.cos(yaw) * distance * Math.cos(pitch);
+    const cameraY = 1.25 + distance * 0.06 + Math.sin(pitch) * distance * 0.45;
+    return { camera: { x: cameraX, y: cameraY, z: cameraZ }, look: { x: lookX, y: lookY, z: lookZ } };
+  }
+
+  return {
+    step(dt: number, keys: ReadonlySet<string>, companions: readonly RoamCompanion[], nextBounds: RoamBounds, obstacles: readonly RoamObstacle[]): RoamFrame {
+      const step = Number.isFinite(dt) ? clamp(dt, 0, 0.05) : 0;
+      if (!spawned && companions.length) place(companions);
+      let forward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
+      let strafe = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+      const length = Math.hypot(forward, strafe);
+      if (length > 1) { forward /= length; strafe /= length; }
+      if (length > 0 && introLeft <= 0) {
+        const nx = x + (Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * WALK_SPEED * step;
+        const nz = z + (Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * WALK_SPEED * step;
+        const cx = clamp(nx, nextBounds.minX + BODY_RADIUS, nextBounds.maxX - BODY_RADIUS);
+        const cz = clamp(nz, nextBounds.minZ + BODY_RADIUS, nextBounds.maxZ - BODY_RADIUS);
+        if (!blocked(cx, cz, obstacles)) { x = cx; z = cz; }
+        else if (!blocked(cx, z, obstacles)) x = cx;
+        else if (!blocked(x, cz, obstacles)) z = cz;
+      }
+      if (introLeft > 0) introLeft = Math.max(0, introLeft - step);
+      grace = Math.max(0, grace - step);
+      const pose = followPose();
+      const progress = smooth(1 - introLeft / INTRO_SECONDS);
+      const high = { x: x + 5.5, y: 12.5, z: z + 8.5 };
+      const camera = introLeft > 0
+        ? { x: high.x + (pose.camera.x - high.x) * progress, y: high.y + (pose.camera.y - high.y) * progress, z: high.z + (pose.camera.z - high.z) * progress }
+        : pose.camera;
+      const look = introLeft > 0
+        ? { x: (x + pose.look.x) / 2, y: 1.6 + (pose.look.y - 1.6) * progress, z: (z + pose.look.z) / 2 }
+        : pose.look;
+      let near: RoamFrame['near'] = null;
+      let best = NEAR_DISTANCE;
+      for (const companion of companions) {
+        const gap = Math.hypot(companion.x - x, companion.z - z);
+        if (gap < best) { best = gap; near = { id: companion.id, name: companion.name }; }
+      }
+      return { camera, look, near, intro: introLeft > 0, quality: tier, player: { x, z, yaw } };
+    },
+    drag(dx: number, dy: number) {
+      if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+      yaw -= dx * 0.005;
+      pitch = clamp(pitch + dy * 0.003, -0.35, 0.85);
+    },
+    zoom(deltaY: number) {
+      if (!Number.isFinite(deltaY) || deltaY === 0) return;
+      distance = clamp(distance * (deltaY > 0 ? 1.08 : 0.92), MIN_DISTANCE, MAX_DISTANCE);
+    },
+    skipIntro() { introLeft = 0; },
+    setQuality(next: RoamQualityMode) {
+      mode = next;
+      if (next === 'full') tier = 'full';
+      if (next === 'reduced') tier = 'reduced';
+      if (next === 'auto') { tier = coarse ? 'reduced' : 'full'; slow = 0; grace = 2; }
+    },
+    noteFrame(dt: number) {
+      if (mode !== 'auto' || tier === 'reduced' || grace > 0) return;
+      if (!Number.isFinite(dt) || dt > 0.5) return;
+      slow = dt > 0.05 ? slow + 1 : Math.max(0, slow - 1);
+      if (slow >= 20) tier = 'reduced';
+    },
+  };
+}

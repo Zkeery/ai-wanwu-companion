@@ -144,7 +144,7 @@ export default function PrivateLivingWorld({ space, companions, visible, readOnl
       return detail ? <p role="status" key={companion.id}>{companion.name}：{detail}</p> : null;
     })}
     {editing ? renderEditor({ visible, onBusyChange: setEditorBusy, onSeasonChange: setSeason }) : visible && <SharedLivingWorld3D
-      gathering={snapshot} focusedId={focusedId} onSelect={setFocusedId} animate={motion && !busy && !uncertain}
+      gathering={snapshot} focusedId={focusedId} onSelect={setFocusedId} animate={motion && !busy && !uncertain} roam onArrange={() => { setEditing(true); setFocusedId(null); }}
       visualStyle="realistic" persistentWorld floorKind="private" localLeisurePreview localRoomTransitions localCompanionDoors localReferenceVilla localNaturalWorld localNaturalLeisure
       emptyMessage={space.resident_here === false ? '伙伴在外面相聚，这里保留原布置。' : undefined}
       busy={busy || uncertain || readOnly || space.resident_here !== true} onActivity={readOnly || space.resident_here !== true ? undefined : arrange} onLeisureAction={readOnly || space.resident_here !== true ? undefined : leisure} />}

@@ -8,6 +8,7 @@ import { appFetch as fetch } from './base-path';
 import { softCompanionShadow, TOON_SCENE } from './living-scene-toon';
 import { SCENE_SCALE } from './living-scene-scale';
 import { applyCompanionToon } from './living-companion-toon';
+import { attachMeshoptDecoder, forgetCourtyardMesh, loadCourtyardMeshBuffer } from './living-mesh-cache';
 
 export type CourtyardCompanion = { id: number; portrait?: string; courtyard_figure?: 'pending' | 'ready' | 'failed' };
 type Hop = { x: number; z: number; fromX: number; fromZ: number; toX: number; toZ: number; started: number; active: boolean; pending: number };
@@ -162,8 +163,8 @@ function showMesh(group: THREE.Group, root: THREE.Object3D) {
   root.position.y += SCENE_SCALE.authoredFigureHeight / 2;
   root.name = 'courtyard-mesh';
   reveal(root);
-  if (group.userData.softHome) applyCompanionToon(root);
-  if (group.userData.softHome) root.traverse(object => { if (object instanceof THREE.Mesh && !object.userData.companionOutline) object.castShadow = object.receiveShadow = true; });
+  if (group.userData.toon) applyCompanionToon(root);
+  if (group.userData.toon) root.traverse(object => { if (object instanceof THREE.Mesh && !object.userData.companionOutline) object.castShadow = object.receiveShadow = true; });
   group.add(root);
   shadow(group, size.x * scale, size.z * scale);
 }
@@ -222,20 +223,29 @@ export function updateCourtyardFigure(
     const tokenValue = getToken();
     if (portrait && tokenValue) showPortrait(token, tokenValue);
     if (ready && tokenValue) {
+      const showDownloadedMesh = (bytes: ArrayBuffer) => new Promise<void>((resolve, reject) => {
+        if (token !== figure.token) return resolve();
+        const loader = new GLTFLoader();
+        const parse = () => loader.parse(bytes, '', gltf => {
+          if (token !== figure.token) return resolve();
+          figure.mode = 'mesh';
+          showMesh(figure.group, gltf.scene);
+          invalidate?.();
+          resolve();
+        }, () => reject(new Error('mesh')));
+        attachMeshoptDecoder(loader, bytes).then(parse).catch(() => reject(new Error('mesh')));
+      });
       const loadMesh = () => {
       if (token !== figure.token || getToken() !== tokenValue) return;
-      void fetch(`/api/v1/characters/${companion.id}/courtyard-mesh`, { headers: authHeaders(tokenValue) })
-        .then(response => { if (!response.ok) throw new Error('mesh'); return response.arrayBuffer(); })
-        .then(buffer => new Promise<void>((resolve, reject) => {
-          if (token !== figure.token) return resolve();
-          new GLTFLoader().parse(buffer, '', gltf => {
-            if (token !== figure.token) return resolve();
-            figure.mode = 'mesh';
-            showMesh(figure.group, gltf.scene);
-            invalidate?.();
-            resolve();
-          }, () => reject(new Error('mesh')));
-        })).catch(() => { if (token === figure.token && portrait && tokenValue) showPortrait(token, tokenValue); });
+      void loadCourtyardMeshBuffer(companion.id, authHeaders(tokenValue)).then(async downloaded => {
+        try { await showDownloadedMesh(downloaded.bytes); }
+        catch {
+          if (!downloaded.cached || token !== figure.token) throw new Error('mesh');
+          await forgetCourtyardMesh(companion.id);
+          const fresh = await loadCourtyardMeshBuffer(companion.id, authHeaders(tokenValue));
+          await showDownloadedMesh(fresh.bytes);
+        }
+      }).catch(() => { if (token === figure.token && portrait && tokenValue) showPortrait(token, tokenValue); });
       };
       // Draw the lightweight scene first; existing model bytes never gate it.
       if (toon) requestAnimationFrame(() => requestAnimationFrame(loadMesh)); else loadMesh();
@@ -273,10 +283,11 @@ export function updateCourtyardFigure(
     return;
   }
   const place = courtyardHop(figure.hop, now, avatar.root.position.x, avatar.root.position.z);
-  figure.group.position.set(0, place.y, 0);
+  figure.group.position.set(0, figure.mode === 'mesh' ? 0 : place.y, 0);
   const world = avatar.root.getWorldPosition(new THREE.Vector3());
   const facingCamera = Math.atan2(camera.position.x - world.x, camera.position.z - world.z);
-  const lookAtViewer = softHome && !place.active && avatar.root.userData.homeRegion === 'outdoor' && !avatar.root.userData.roomRestSeat;
+  const roamLook = avatar.root.userData.roamLook === true;
+  const lookAtViewer = !place.active && !avatar.root.userData.roomRestSeat && (roamLook || (softHome && avatar.root.userData.homeRegion === 'outdoor'));
   const desired = figure.mode === 'standee' || lookAtViewer ? facingCamera : avatar.root.rotation.y;
   const delta = Math.atan2(Math.sin(desired - figure.yaw), Math.cos(desired - figure.yaw));
   if (figure.mode === 'standee') figure.yaw = desired;
@@ -284,7 +295,7 @@ export function updateCourtyardFigure(
   const idle = !place.active && motion;
   // An authored home model stands on its real feet. Swaying it about the
   // bounding-box origin tilts one foot below the lawn; retain upright breathing.
-  figure.group.rotation.set(0, figure.yaw - avatar.root.rotation.y, idle && !softHome ? Math.sin(now * 0.8 + companion.id) * 0.045 : 0);
+  figure.group.rotation.set(0, figure.yaw - avatar.root.rotation.y, idle && figure.mode !== 'mesh' && !softHome ? Math.sin(now * 0.8 + companion.id) * 0.045 : 0);
   const breath = idle ? 1 + Math.sin(now * 1.7 + companion.id) * 0.018 : 1;
   const squash = place.active ? 1 - Math.sin(Math.PI * Math.min(1, (now - figure.hop.started) / HOP_SECONDS)) * 0.05 : breath;
   figure.group.scale.set(place.active ? 1.03 : 1, squash, place.active ? 1.03 : 1);

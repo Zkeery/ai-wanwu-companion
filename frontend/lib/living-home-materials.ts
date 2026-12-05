@@ -39,9 +39,11 @@ export function createHomeMaterials(options: { onTextureLoaded?: () => void; too
     }
     loader ??= new THREE.TextureLoader();
     function load(suffix: 'diff' | 'nor_gl' | 'rough') {
-      const url = withBasePath(`/home-realistic/polyhaven/${id}/${id}_${suffix}_1k.jpg`);
+      const webp = withBasePath(`/home-realistic/polyhaven/${id}/${id}_${suffix}_1k.webp`);
+      const jpg = withBasePath(`/home-realistic/polyhaven/${id}/${id}_${suffix}_1k.jpg`);
       status.pending++;
       let settled = false;
+      let fallbackStarted = false;
       const request: { texture?: THREE.Texture } = {};
       function settle(ok: boolean, loaded?: THREE.Texture) {
         if (settled) return;
@@ -59,12 +61,28 @@ export function createHomeMaterials(options: { onTextureLoaded?: () => void; too
         }
         if (!value?.userData.homeTextureDisposed) options.onTextureLoaded?.();
       }
-      const texture = loader!.load(url, value => settle(true, value), undefined, () => settle(false));
+      const texture = loader!.load(webp, value => settle(true, value), undefined, () => {
+        if (fallbackStarted || settled) return;
+        fallbackStarted = true;
+        const fallback = loader!.load(jpg, image => {
+          texture.image = image.image;
+          texture.needsUpdate = true;
+          texture.userData.homeTextureURL = jpg;
+          image.dispose();
+          settle(true, texture);
+        }, undefined, () => {
+          for (const material of materials.values()) {
+            const owned = material.userData.homeOwnedTextures as THREE.Texture[] | undefined;
+            if (owned?.includes(texture) && !owned.includes(fallback)) owned.push(fallback);
+          }
+          settle(false);
+        });
+      });
       request.texture = texture;
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.colorSpace = suffix === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       texture.anisotropy = 4;
-      texture.userData.homeTextureURL = url;
+      texture.userData.homeTextureURL = webp;
       texture.userData.homeTextureState ??= settled ? 'failed' : 'loading';
       texture.addEventListener('dispose', () => { texture.userData.homeTextureDisposed = true; });
       return texture;
