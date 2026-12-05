@@ -39,7 +39,9 @@
     ".next-motion-c138-check/types/**/*.ts",
     ".next-motion-c138-check/dev/types/**/*.ts",
     ".next-motion-c138/types/**/*.ts",
-    ".next-motion-c138/dev/types/**/*.ts"
+    ".next-motion-c138/dev/types/**/*.ts",
+    ".next-prodcheck/types/**/*.ts",
+    ".next-prodcheck/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",

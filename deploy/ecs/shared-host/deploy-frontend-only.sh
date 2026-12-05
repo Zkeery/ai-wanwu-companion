@@ -70,7 +70,7 @@ npm ci --no-audit --no-fund --loglevel=error
   export NODE_ENV=production NEXT_PUBLIC_BASE_PATH="${NEXT_PUBLIC_BASE_PATH:-/partner}"
   export BACKEND_URL="${BACKEND_URL:-http://127.0.0.1:8020}" NODE_OPTIONS=--max-old-space-size=1536
   [ "$NEXT_PUBLIC_BASE_PATH" = /partner ] || { echo "NEXT_PUBLIC_BASE_PATH 不是 /partner" >&2; exit 1; }
-  npx next build
+  node node_modules/next/dist/bin/next build
 ) || fail "构建失败，线上没有任何改动"
 cp -a public .next/standalone/public
 cp -a .next/static .next/standalone/.next/static
