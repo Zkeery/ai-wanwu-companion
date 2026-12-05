@@ -20,12 +20,12 @@
 .dock button, .dock a { flex: none; display: grid; place-items: center; height: 46px; padding: 0 16px; border: 0; border-radius: 999px; background: linear-gradient(#ffe3a4, #e7b15a); color: #4d3418; font-weight: 700; box-shadow: 0 8px 18px rgba(80, 48, 12, 0.25); text-decoration: none; white-space: nowrap; }
 .prompt { position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%); padding: 6px 12px; border: 1px solid rgba(255, 236, 196, 0.4); border-radius: 999px; background: rgba(72, 48, 18, 0.55); color: #ffe7b8; font-size: 13px; }
 .note { position: absolute; left: 50%; bottom: 74px; width: min(420px, calc(100% - 32px)); transform: translateX(-50%); margin: 0; text-align: center; color: #ffe7b8; font-size: 13px; }
-.curtain { position: absolute; inset: 0; z-index: 7; display: grid; place-items: center; background: radial-gradient(circle at 70% 18%, rgba(255, 232, 176, 0.2), transparent 24%), linear-gradient(#2a2148, #141026 58%, #243028); pointer-events: auto; }
+.curtain { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: radial-gradient(circle at 70% 18%, rgba(255, 232, 176, 0.2), transparent 24%), linear-gradient(#2a2148, #141026 58%, #243028); pointer-events: auto; cursor: pointer; }
 .card { display: grid; justify-items: center; gap: 10px; width: min(420px, calc(100% - 48px)); text-align: center; }
 .card strong { font-size: 22px; font-weight: 650; }
 .card p { margin: 0; color: #f0e4d4; line-height: 1.6; }
 .moon { width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff8df, #f0d48a 60%, #e7b86a); box-shadow: 0 0 32px rgba(255, 226, 160, 0.45); }
-.skip { min-height: 36px; margin-top: 6px; padding: 0 14px; border: 1px solid rgba(255, 248, 236, 0.34); border-radius: 999px; background: rgba(255, 255, 255, 0.08); }
+.skip { min-height: 48px; min-width: 128px; margin-top: 6px; padding: 0 28px; border: 1px solid rgba(255, 248, 236, 0.5); border-radius: 999px; background: rgba(255, 255, 255, 0.14); font-size: 16px; }
 @media (max-width: 720px) {
   .top { grid-template-columns: 1fr auto; }
   .hint { display: none; }

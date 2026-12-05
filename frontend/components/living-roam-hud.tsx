@@ -42,6 +42,7 @@ export default function LivingRoamHud({
   const [note, setNote] = useState('');
   const [hintVisible, setHintVisible] = useState(true);
   const [curtain, setCurtain] = useState(true);
+  const dismissed = useRef(false);
   const shownAt = useRef(0);
   const owner = gathering.companions.find(companion => companion.owner_id === gathering.me) ?? gathering.companions[0];
   const place = gathering.scene_type === 'desert' ? '绿洲' : gathering.scene_type === 'forest' ? '营地' : '院子';
@@ -75,6 +76,8 @@ export default function LivingRoamHud({
   }, [listener, onFocusCompanion]);
 
   function dismissCurtain() {
+    if (dismissed.current) return;
+    dismissed.current = true;
     setCurtain(false);
     onSkipIntro();
   }
@@ -118,12 +121,12 @@ export default function LivingRoamHud({
       <input ref={input} value={text} placeholder={listener ? `和${listener.name}说点什么…` : '先等一位伙伴过来…'} aria-label={listener ? `给${listener.name}的话` : '给伙伴的话'} onChange={event => setText(event.target.value)} />
       <Link href="/companions/new">拍一样东西</Link>
     </form>
-    {curtain && !failed && <div className={styles.curtain} role="status">
+    {curtain && !failed && <div className={styles.curtain} role="status" onPointerDown={dismissCurtain}>
       <div className={styles.card}>
         <span className={styles.moon} aria-hidden="true" />
         <strong>夜色正在落进{place}</strong>
         <p>灯笼、石径和伙伴都还在原来的位置。画面准备好就可以走进去。</p>
-        <button type="button" className={styles.skip} onClick={dismissCurtain}>跳过</button>
+        <button type="button" className={styles.skip} onPointerDown={dismissCurtain}>跳过</button>
       </div>
     </div>}
   </div>;
