@@ -1,6 +1,6 @@
 .hud { position: absolute; inset: 0; z-index: 6; pointer-events: none; color: #f7f1e6; font-size: 14px; }
 .top { position: absolute; top: 16px; left: 16px; right: 16px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; }
-.brand, .hint, .tools, .dock, .prompt, .panel button, .skip { pointer-events: auto; }
+.brand, .hint, .tools, .dock, .prompt, .panel button, .skip, .move, .zoom { pointer-events: auto; }
 .brand { justify-self: start; display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 7px 14px 7px 8px; border: 1px solid rgba(255, 248, 236, 0.34); border-radius: 999px; background: rgba(28, 22, 42, 0.42); box-shadow: 0 8px 24px rgba(12, 8, 20, 0.18); backdrop-filter: blur(16px); }
 .mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff6d8, #f0b45a 55%, #d98545); color: #4a321c; font-size: 14px; }
 .brand strong { overflow: hidden; font-size: 14px; font-weight: 650; letter-spacing: 0.01em; text-overflow: ellipsis; white-space: nowrap; }
@@ -26,10 +26,15 @@
 .card p { margin: 0; color: #f0e4d4; line-height: 1.6; }
 .moon { width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff8df, #f0d48a 60%, #e7b86a); box-shadow: 0 0 32px rgba(255, 226, 160, 0.45); }
 .skip { min-height: 48px; min-width: 128px; margin-top: 6px; padding: 0 28px; border: 1px solid rgba(255, 248, 236, 0.5); border-radius: 999px; background: rgba(255, 255, 255, 0.14); font-size: 16px; }
+.move { position: absolute; left: 16px; bottom: 18px; display: grid; grid-template-areas: ". forward ." "left back right"; gap: 6px; }
+.zoom { position: absolute; right: 16px; bottom: 18px; display: flex; flex-direction: column; gap: 6px; }
+.move button, .zoom button { min-width: 44px; min-height: 44px; border: 1px solid rgba(255, 248, 236, 0.34); border-radius: 14px; background: rgba(28, 22, 42, 0.46); color: inherit; font: inherit; backdrop-filter: blur(16px); cursor: pointer; }
+.forward { grid-area: forward; } .left { grid-area: left; } .back { grid-area: back; } .right { grid-area: right; }
 @media (max-width: 720px) {
   .top { grid-template-columns: 1fr auto; }
   .hint { display: none; }
   .brand strong { font-size: 13px; }
   .dock { flex-direction: column; }
   .dock button { width: 100%; }
+  .move, .zoom { bottom: 148px; }
 }

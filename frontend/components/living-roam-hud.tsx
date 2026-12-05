@@ -28,11 +28,13 @@ type Props = {
   onQuality: (mode: RoamQualityMode) => void;
   onArrange?: () => void;
   onFocusCompanion: (id: number) => void;
+  onZoom?: (closer: boolean) => void;
+  onWalk?: (key: 'w' | 'a' | 's' | 'd', down: boolean) => void;
 };
 
 export default function LivingRoamHud({
   gathering, ready, failed, paused, soundOn, upstairs, canUpstairs, nearName, intro, tier, texturePending, chat,
-  onPause, onSound, onUpstairs, onSkipIntro, onQuality, onArrange, onFocusCompanion,
+  onPause, onSound, onUpstairs, onSkipIntro, onQuality, onArrange, onFocusCompanion, onZoom, onWalk,
 }: Props) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
@@ -87,14 +89,14 @@ export default function LivingRoamHud({
     if (!listener || !message) { input.current?.focus(); return; }
     writeChatDraft(listener.id, message);
     onFocusCompanion(listener.id);
-    if (chat === 'local') { setNote(`这句话先留在预览里。登录后的院子会把它交给${listener.name}。`); setText(''); return; }
+    if (chat === 'local') { setNote(`${listener.name}在这张预览里还不能回话。这句话已经留下，要等登录后的院子，才会真的交给${listener.name}。`); setText(''); return; }
     router.push(`/companions/${listener.id}?tab=chat#chat-draft`);
   }
 
   return <div className={styles.hud}>
     <div className={styles.top}>
       <div className={styles.brand}><span className={styles.mark} aria-hidden="true">月</span><strong>{title}</strong></div>
-      <p className={styles.hint} data-hidden={hintVisible ? 'false' : 'true'}>WASD 走动 · 拖动转视角 · 靠近伙伴按 E 聊天</p>
+      <p className={styles.hint} data-hidden={hintVisible ? 'false' : 'true'}>方向键走动 · 拖动转视角 · - 缩小 + 放大 · 靠近伙伴按 E 聊天</p>
       <div className={styles.tools}>
         <button type="button" aria-label="设置" aria-expanded={settingsOpen} onClick={() => { setSettingsOpen(open => !open); setPeopleOpen(false); }}><Settings size={16} aria-hidden="true" /></button>
         <button type="button" aria-label={soundOn ? '关闭声音' : '打开声音'} aria-pressed={soundOn} onClick={onSound}>{soundOn ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}</button>
@@ -115,8 +117,15 @@ export default function LivingRoamHud({
       {gathering.companions.length === 0 && <p>院子已经备好，先拍一样东西，伙伴就会过来。</p>}
       {gathering.companions.map(companion => <button type="button" key={companion.id} onClick={() => { onFocusCompanion(companion.id); setPeopleOpen(false); input.current?.focus(); }}>{companion.name}</button>)}
     </div>}
-    {nearName && !curtain && <p className={styles.prompt}>靠近{nearName} · 按 E 聊天</p>}
-    {note && !nearName && <p className={styles.note} role="status">{note}</p>}
+    {nearName && !curtain && !note && <p className={styles.prompt}>靠近{nearName} · 按 E 聊天</p>}
+    {note && <p className={styles.note} role="status">{note}</p>}
+    <div className={styles.move} role="group" aria-label="走动">
+      {([['w', '向前', '↑'], ['a', '向左', '←'], ['s', '向后', '↓'], ['d', '向右', '→']] as const).map(([key, label, mark]) => <button key={key} type="button" className={styles[key === 'w' ? 'forward' : key === 'a' ? 'left' : key === 's' ? 'back' : 'right']} aria-label={label} onPointerDown={event => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); onWalk?.(key, true); }} onPointerUp={event => onWalk?.(key, false)} onPointerCancel={event => onWalk?.(key, false)}>{mark}</button>)}
+    </div>
+    <div className={styles.zoom} role="group" aria-label="缩放">
+      <button type="button" aria-label="放大" onClick={() => onZoom?.(true)}>放大</button>
+      <button type="button" aria-label="缩小" onClick={() => onZoom?.(false)}>缩小</button>
+    </div>
     <form className={styles.dock} onSubmit={send}>
       <input ref={input} value={text} placeholder={listener ? `和${listener.name}说点什么…` : '先等一位伙伴过来…'} aria-label={listener ? `给${listener.name}的话` : '给伙伴的话'} onChange={event => setText(event.target.value)} />
       <Link href="/companions/new">拍一样东西</Link>
