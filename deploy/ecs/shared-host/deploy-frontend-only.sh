@@ -74,8 +74,6 @@ npm ci --no-audit --no-fund --loglevel=error
 ) || fail "构建失败，线上没有任何改动"
 cp -a public .next/standalone/public
 cp -a .next/static .next/standalone/.next/static
-# Keep the previous build's hashed assets so already-open tabs keep loading.
-if [ -d "$APP/.next/standalone/.next/static" ]; then cp -an "$APP/.next/standalone/.next/static/." .next/standalone/.next/static/; fi
 new_build=$(cat .next/BUILD_ID)
 
 echo "== 4/6 候选版本自检（端口 $CANDIDATE_PORT，不调用模型） =="
@@ -119,4 +117,4 @@ systemctl is-active --quiet wanwu-partner-backend && echo "  后端仍在运行�
 echo "  构建 $old_build -> $new_build"
 echo "  数据库备份和旧前端：$BACKUP"
 echo "  回滚方法：mv $APP/.next $WORK/rolled-back-next && mv $BACKUP/frontend-next-live $APP/.next && systemctl restart $UNIT"
-echo "  请打开 https://101.96.210.187/partner 检查"
+echo "  请打开 https://101.96.210.187/partner 检查；发布前已经打开的页面需要刷新一次"
