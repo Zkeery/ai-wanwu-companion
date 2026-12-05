@@ -183,9 +183,9 @@ function environment(sceneType: string, season: string | null) {
 }
 
 export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, initial: Gathering, select: (id: number) => void, onDoorChange?: (id: HomeWorldDoorId, open: boolean, source?: 'manual'|'companion') => void, options?: { strictLeisureContacts?: boolean; cartoonScene?: boolean; persistentWorld?: boolean; onLeisureRequest?: (request: LivingLeisureRequest) => void; realistic?: boolean; localLeisurePreview?: boolean; localRoomTransitions?: boolean; localCompanionDoors?: boolean; localReferenceVilla?: boolean; localNaturalWorld?:boolean;localNaturalLeisure?:boolean; localSpeechClips?:Readonly<Record<string,string>>; localQuietAudio?:boolean; localMahjongGame?:boolean; localMahjongRules?:'basic'|'sichuan'; localMahjongPreset?:HomeMahjongGamePreset; localMahjongRandom?:()=>number; onLocalMahjongChange?:(state:HomeMahjongGameSnapshot|null)=>void; onSpeechChange?:(state:HomeLocalSpeechSnapshot)=>void; localFloorStorage?:boolean;onFloorSaveChange?:(status:'saved'|'restored'|'unavailable'|'rejected')=>void; onFloorLifeChange?:(visits:{id:number;phase:string;floor:number;activity:VillaActivity}[])=>void; onFloorVisitChange?: (visit:{id:number;phase:string;floor:number}|null)=>void; onJourneyChange?: (presence:HomePresenceSnapshot|null)=>void; initialLeisure?: readonly {activity:HomeLeisureActivity;actorIds:number[]}[]; onLeisureChange?: (state:HomeLeisureSnapshot,focus?:HomeLeisureActivity,error?:string)=>void; roam?: boolean; roamQuality?: 'auto' | 'full' | 'reduced' }) {
-  const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power',stencil:options?.cartoonScene===true&&initial.scene_type==='home'});
-  const toon = options?.cartoonScene === true;
   const roam = options?.roam === true;
+  const toon = !roam && options?.cartoonScene === true;
+  const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power',stencil:toon&&initial.scene_type==='home'});
   let roamRig: ReturnType<typeof createRoamRig> | null = null;
   let night: ReturnType<typeof createNightAtmosphere> | null = null;
   const roamKeys = new Set<string>();
