@@ -96,4 +96,6 @@
   .world .labels :global(button.living3d-name){min-height:44px;display:flex;align-items:center;justify-content:center;padding:7px 10px;font-size:12px;scroll-margin:20px 0 calc(100px + env(safe-area-inset-bottom))}
   .world .tools{gap:8px}
   .world .tools>span{font-size:13px;line-height:1.6}
+  .world.roam .spatial{height:clamp(460px,74svh,680px)}
+  .world.pageFrame .spatial{height:100%;border:0;border-radius:0}
 }

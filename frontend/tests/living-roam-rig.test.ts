@@ -44,4 +44,15 @@ describe('courtyard roam rig', () => {
     rig.setQuality('full');
     expect(rig.step(0.016, new Set(), [], bounds, []).quality).toBe('full');
   });
+
+  it('ends the intro immediately when the visitor starts walking or turning', () => {
+    const walker = createRoamRig(bounds, 'full');
+    const started = walker.step(0.05, new Set(['arrowup']), [{ id: 3, name: '小缺', x: 0, z: 1, yaw: 0, preferred: true }], bounds, []);
+    expect(started.intro).toBe(false);
+
+    const turner = createRoamRig(bounds, 'full');
+    turner.step(0.05, new Set(), [{ id: 3, name: '小缺', x: 0, z: 1, yaw: 0, preferred: true }], bounds, []);
+    turner.drag(12, 0);
+    expect(turner.step(0.016, new Set(), [{ id: 3, name: '小缺', x: 0, z: 1, yaw: 0 }], bounds, []).intro).toBe(false);
+  });
 });

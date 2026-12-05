@@ -100,7 +100,8 @@ export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode =
       let strafe = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
       const length = Math.hypot(forward, strafe);
       if (length > 1) { forward /= length; strafe /= length; }
-      if (length > 0 && introLeft <= 0) {
+      if (length > 0) {
+        introLeft = 0;
         const nx = x + (Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * WALK_SPEED * step;
         const nz = z + (Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * WALK_SPEED * step;
         const cx = clamp(nx, nextBounds.minX + BODY_RADIUS, nextBounds.maxX - BODY_RADIUS);
@@ -133,6 +134,7 @@ export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode =
     },
     drag(dx: number, dy: number) {
       if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+      if (dx !== 0 || dy !== 0) introLeft = 0;
       yaw -= dx * 0.005;
       pitch = clamp(pitch + dy * 0.003, -0.35, 0.85);
     },

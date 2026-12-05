@@ -17,6 +17,8 @@ type Props = {
   upstairs: boolean;
   canUpstairs: boolean;
   nearName: string;
+  selectedId?: number | null;
+  chatFocusTick?: number;
   intro: boolean;
   tier: RoamEffectTier;
   texturePending: boolean;
@@ -33,7 +35,7 @@ type Props = {
 };
 
 export default function LivingRoamHud({
-  gathering, ready, failed, paused, soundOn, upstairs, canUpstairs, nearName, intro, tier, texturePending, chat,
+  gathering, ready, failed, paused, soundOn, upstairs, canUpstairs, nearName, selectedId = null, chatFocusTick = 0, intro, tier, texturePending, chat,
   onPause, onSound, onUpstairs, onSkipIntro, onQuality, onArrange, onFocusCompanion, onZoom, onWalk,
 }: Props) {
   const router = useRouter();
@@ -42,23 +44,38 @@ export default function LivingRoamHud({
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [text, setText] = useState('');
   const [note, setNote] = useState('');
+  const [picked, setPicked] = useState<{ id: number; near: string; tick: number } | null>(null);
   const [hintVisible, setHintVisible] = useState(true);
   const [curtain, setCurtain] = useState(true);
   const dismissed = useRef(false);
   const shownAt = useRef(0);
+  const lastFocusTick = useRef(chatFocusTick);
   const owner = gathering.companions.find(companion => companion.owner_id === gathering.me) ?? gathering.companions[0];
   const place = gathering.scene_type === 'desert' ? '绿洲' : gathering.scene_type === 'forest' ? '营地' : '院子';
   const title = `万物伙伴 · ${owner?.name ?? '我'}的${place}`;
-  const listener = nearName ? gathering.companions.find(companion => companion.name === nearName) ?? owner : owner;
+  const nearCompanion = nearName ? gathering.companions.find(companion => companion.name === nearName) : undefined;
+  const activePickedId = picked && picked.tick === chatFocusTick && (!nearName || picked.near === nearName) ? picked.id : null;
+  const pickedCompanion = activePickedId != null ? gathering.companions.find(companion => companion.id === activePickedId) : undefined;
+  const selectedCompanion = selectedId != null ? gathering.companions.find(companion => companion.id === selectedId) : undefined;
+  const listener = pickedCompanion ?? selectedCompanion ?? nearCompanion ?? owner;
 
   useEffect(() => {
-    if (!ready || failed) return;
+    if (!ready || failed || !curtain) return;
     if (!shownAt.current) shownAt.current = performance.now();
-    const waiting = texturePending && performance.now() - shownAt.current < 8000;
-    if (waiting) return;
-    const timer = window.setTimeout(() => setCurtain(false), 700);
+    const wait = texturePending ? Math.max(0, 8000 - (performance.now() - shownAt.current)) : 700;
+    const timer = window.setTimeout(() => setCurtain(false), wait);
     return () => window.clearTimeout(timer);
-  }, [ready, failed, texturePending]);
+  }, [ready, failed, texturePending, curtain]);
+  useEffect(() => {
+    if (!note) return;
+    const timer = window.setTimeout(() => setNote(''), 6000);
+    return () => window.clearTimeout(timer);
+  }, [note]);
+  useEffect(() => {
+    if (chatFocusTick === lastFocusTick.current) return;
+    lastFocusTick.current = chatFocusTick;
+    input.current?.focus();
+  }, [chatFocusTick]);
   useEffect(() => {
     if (curtain) return;
     const timer = window.setTimeout(() => setHintVisible(false), 4500);
@@ -70,12 +87,13 @@ export default function LivingRoamHud({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
       if (event.key !== 'e' && event.key !== 'E') return;
       event.preventDefault();
-      if (listener) onFocusCompanion(listener.id);
+      const targetCompanion = nearCompanion ?? listener;
+      if (targetCompanion) { setPicked({ id: targetCompanion.id, near: nearName, tick: chatFocusTick }); onFocusCompanion(targetCompanion.id); }
       input.current?.focus();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [listener, onFocusCompanion]);
+  }, [nearCompanion, listener, nearName, chatFocusTick, onFocusCompanion]);
 
   function dismissCurtain() {
     if (dismissed.current) return;
@@ -115,20 +133,23 @@ export default function LivingRoamHud({
     </div>}
     {peopleOpen && <div className={styles.panel} role="group" aria-label="在场伙伴">
       {gathering.companions.length === 0 && <p>院子已经备好，先拍一样东西，伙伴就会过来。</p>}
-      {gathering.companions.map(companion => <button type="button" key={companion.id} onClick={() => { onFocusCompanion(companion.id); setPeopleOpen(false); input.current?.focus(); }}>{companion.name}</button>)}
+      {gathering.companions.map(companion => <button type="button" key={companion.id} onClick={() => { setPicked({ id: companion.id, near: nearName, tick: chatFocusTick }); onFocusCompanion(companion.id); setPeopleOpen(false); input.current?.focus(); }}>{companion.name}</button>)}
     </div>}
     {nearName && !curtain && !note && <p className={styles.prompt}>靠近{nearName} · 按 E 聊天</p>}
     {note && <p className={styles.note} role="status">{note}</p>}
     <div className={styles.move} role="group" aria-label="走动">
-      {([['w', '向前', '↑'], ['a', '向左', '←'], ['s', '向后', '↓'], ['d', '向右', '→']] as const).map(([key, label, mark]) => <button key={key} type="button" className={styles[key === 'w' ? 'forward' : key === 'a' ? 'left' : key === 's' ? 'back' : 'right']} aria-label={label} onPointerDown={event => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); onWalk?.(key, true); }} onPointerUp={event => onWalk?.(key, false)} onPointerCancel={event => onWalk?.(key, false)}>{mark}</button>)}
+      {([['w', '向前', '↑'], ['a', '向左', '←'], ['s', '向后', '↓'], ['d', '向右', '→']] as const).map(([key, label, mark]) => <button key={key} type="button" className={styles[key === 'w' ? 'forward' : key === 'a' ? 'left' : key === 's' ? 'back' : 'right']} aria-label={label} onPointerDown={event => { event.preventDefault(); event.currentTarget.setPointerCapture?.(event.pointerId); onWalk?.(key, true); }} onPointerUp={() => onWalk?.(key, false)} onPointerCancel={() => onWalk?.(key, false)} onLostPointerCapture={() => onWalk?.(key, false)}>{mark}</button>)}
     </div>
     <div className={styles.zoom} role="group" aria-label="缩放">
       <button type="button" aria-label="放大" onClick={() => onZoom?.(true)}>放大</button>
       <button type="button" aria-label="缩小" onClick={() => onZoom?.(false)}>缩小</button>
     </div>
     <form className={styles.dock} onSubmit={send}>
-      <input ref={input} value={text} placeholder={listener ? `和${listener.name}说点什么…` : '先等一位伙伴过来…'} aria-label={listener ? `给${listener.name}的话` : '给伙伴的话'} onChange={event => setText(event.target.value)} />
-      <Link href="/companions/new">拍一样东西</Link>
+      <div className={styles.chatRow}>
+        <input ref={input} value={text} placeholder={listener ? `和${listener.name}说点什么…` : '先等一位伙伴过来…'} aria-label={listener ? `给${listener.name}的话` : '给伙伴的话'} onChange={event => { setText(event.target.value); if (note) setNote(''); }} />
+        <button type="submit" className={styles.send}>发送</button>
+      </div>
+      <Link className={styles.capture} href="/companions/new">拍一样东西</Link>
     </form>
     {curtain && !failed && <div className={styles.curtain} role="status" onPointerDown={dismissCurtain}>
       <div className={styles.card}>

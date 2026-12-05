@@ -128,6 +128,8 @@ export default function SharedLivingWorld3D({ gathering, focusedId, onSelect, an
   const ready = useSyncExternalStore(readiness.subscribe, readiness.getSnapshot, readiness.getServerSnapshot);
   const showControls = !roam && (mobileControls || (!failed && (!persistent || ready)));
   const [roamRead, setRoamRead] = useState<{ nearName: string; intro: boolean; tier: RoamEffectTier; pending: boolean }>({ nearName: '', intro: true, tier: 'full', pending: true });
+  const [roamSelectedId, setRoamSelectedId] = useState<number | null>(focusedId);
+  const [roamChatFocus, setRoamChatFocus] = useState(0);
   useEffect(() => {
     if (!roam) return;
     let frame = 0;
@@ -138,7 +140,11 @@ export default function SharedLivingWorld3D({ gathering, focusedId, onSelect, an
         const intro = element.dataset.roamIntro !== 'false';
         const tier: RoamEffectTier = element.dataset.effectTier === 'reduced' ? 'reduced' : 'full';
         const pending = element.dataset.texturePending !== undefined && element.dataset.texturePending !== '0';
-        setRoamRead(previous => previous.nearName === nearName && previous.intro === intro && previous.tier === tier && previous.pending === pending ? previous : { nearName, intro, tier, pending });
+        setRoamRead(previous => {
+          if (previous.nearName === nearName && previous.intro === intro && previous.tier === tier && previous.pending === pending) return previous;
+          if (nearName && previous.nearName !== nearName) setRoamSelectedId(null);
+          return { nearName, intro, tier, pending };
+        });
       }
       frame = requestAnimationFrame(tick);
     };
@@ -148,7 +154,7 @@ export default function SharedLivingWorld3D({ gathering, focusedId, onSelect, an
   useEffect(()=>{floorMoving.current=animate&&!busy&&!paused&&!failed;},[animate,busy,paused,failed]);
   useEffect(()=>{leisureNavigate.current=kind=>{const next=kind==='television'?'indoor':'outdoor';if(kind==='television'&&architecture.mode==='exterior')return;setLocalView(next);onFocusView?.(next);setArchitecture(previous=>({...previous,mode:kind==='television'?'interior':naturalLeisureEnabled?'exterior':previous.mode}));setLeisureFocus(previous=>({kind,sequence:(previous?.sequence??0)+1}));};},[onFocusView,architecture.mode,naturalLeisureEnabled]);
   useEffect(() => { select.current = id => {
-    if (roam) { onSelect(id); return; }
+    if (roam) { setRoamSelectedId(id); setRoamChatFocus(n => n + 1); onSelect(id); return; }
     const companion = gathering.companions.find(c => c.id === id);
     const visit = floorLives.find(v => v.id === id && v.phase !== 'returned');
     if (referenceVillaEnabled) {
@@ -266,7 +272,7 @@ export default function SharedLivingWorld3D({ gathering, focusedId, onSelect, an
         {!mobileControls && <><span className={styles.fallbackLabel}>伙伴的住处 · 图片预览</span><div className={styles.standees}>{gathering.companions.map(companion => <figure key={companion.id} className={styles.standee}>{companion.portrait ? <PrivateImage src={companion.portrait} alt={`${companion.name}的图片立牌`} /> : <span className={styles.standeePlaceholder}>{companion.name.slice(0, 1)}</span>}<figcaption>{companion.name}</figcaption></figure>)}</div></>}
         <p role="status">{mobileControls ? '立体画面暂时无法显示，伙伴和住处记录都已保留。' : '当前无法打开立体画面，先用图片陪你。伙伴和住处记录都已保留。'}</p><button className="button" onClick={() => { readiness.set(false); setFailed(false); setAttempt(n => n + 1); }}>重新打开立体画面</button></div>}
       {!gathering.companions.length && <p className={styles.empty}>{emptyMessage ?? '家园已准备好，从下方带一位已有伙伴来相聚。'}</p>}
-      {roam && <LivingRoamHud gathering={gathering} ready={ready} failed={failed} paused={paused} soundOn={lifeSound} upstairs={upperFloorView} canUpstairs={referenceVillaEnabled} nearName={roamRead.nearName} intro={roamRead.intro} tier={roamRead.tier} texturePending={roamRead.pending} chat={roamChat} onArrange={onArrange} onFocusCompanion={id => select.current(id)} onPause={() => { const next = !paused; setPaused(next); onPausedChange?.(next); }} onSkipIntro={() => world.current?.skipRoamIntro()} onZoom={closer => world.current?.zoomRoam(closer ? -120 : 120)} onWalk={(key, down) => world.current?.setRoamKey(key, down)} onQuality={mode => world.current?.setRoamQuality(mode)} onUpstairs={() => { setLeisureFocus(null); setUpperFloor({ scope: upperScope, enabled: !upperFloorView }); }} onSound={() => { void (async () => { setSoundBusy(true); try { const on = await world.current?.setLifeAudio?.(!lifeSound); setLifeSound(!!on); } finally { setSoundBusy(false); } })(); }} />}
+      {roam && <LivingRoamHud gathering={gathering} ready={ready} failed={failed} paused={paused} soundOn={lifeSound} upstairs={upperFloorView} canUpstairs={referenceVillaEnabled} nearName={roamRead.nearName} selectedId={focusedId ?? roamSelectedId} chatFocusTick={roamChatFocus} intro={roamRead.intro} tier={roamRead.tier} texturePending={roamRead.pending} chat={roamChat} onArrange={onArrange} onFocusCompanion={id => { setRoamSelectedId(id); onSelect(id); }} onPause={() => { const next = !paused; setPaused(next); onPausedChange?.(next); }} onSkipIntro={() => world.current?.skipRoamIntro()} onZoom={closer => world.current?.zoomRoam(closer ? -120 : 120)} onWalk={(key, down) => world.current?.setRoamKey(key, down)} onQuality={mode => world.current?.setRoamQuality(mode)} onUpstairs={() => { setLeisureFocus(null); const next = !upperFloorView; setArchitecture(previous => ({ ...previous, mode: next ? 'interior' : 'exterior' })); setUpperFloor({ scope: upperScope, enabled: next }); }} onSound={() => { void (async () => { setSoundBusy(true); try { const on = await world.current?.setLifeAudio?.(!lifeSound); setLifeSound(!!on); } finally { setSoundBusy(false); } })(); }} />}
     </div>
     {showControls && <div className={styles.worldControls} role="group" aria-label="家园查看与房门">
       {dwelling && !upperFloorView ? <div className={styles.regions} role="group" aria-label="家园镜头"><button type="button" aria-pressed={cameraView === 'overview'} onClick={() => chooseView('overview')}>看全景</button>{(['outdoor', 'indoor', 'bedroom'] as const).filter(area=>!(leisureEnabled||naturalIndoor)||houseView==='interior'||area==='outdoor').map(area => <button key={area} type="button" aria-pressed={cameraView === area} onClick={() => chooseView(area)}>{areaNames[area]}<span>{gathering.companions.filter(c => currentArea(c) === area && !floorLives.some(v=>v.id===c.id&&v.floor===2)).length}</span></button>)}</div>

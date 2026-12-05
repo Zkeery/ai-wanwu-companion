@@ -4,7 +4,6 @@ import type { LivingAvatarMesh } from './living-meshes';
 import { privateImageBlob } from './private-images';
 import { getToken } from './auth';
 import { authHeaders } from './auth';
-import { appFetch as fetch } from './base-path';
 import { softCompanionShadow, TOON_SCENE } from './living-scene-toon';
 import { SCENE_SCALE } from './living-scene-scale';
 import { applyCompanionToon } from './living-companion-toon';

@@ -139,8 +139,8 @@ export function meshoptCompressGlb(original: ArrayBuffer, encode: MeshoptEncoder
 /** Meshopt when it makes a smaller glTF. Any failure returns null so the caller keeps the original bytes. */
 export async function compressCourtyardMesh(original: ArrayBuffer): Promise<ArrayBuffer | null> {
   try {
-    const module = await import('meshoptimizer') as { MeshoptEncoder?: MeshoptEncoderModule };
-    const encoder = module.MeshoptEncoder;
+    const meshopt = await import('meshoptimizer') as { MeshoptEncoder?: MeshoptEncoderModule };
+    const encoder = meshopt.MeshoptEncoder;
     if (!encoder) return null;
     await encoder.ready;
     return meshoptCompressGlb(original, (source, count, size, mode) => encoder.encodeGltfBuffer(source, count, size, mode));
@@ -157,10 +157,10 @@ export function meshoptEncoded(buffer: ArrayBuffer) {
 
 export async function attachMeshoptDecoder(loader: GLTFLoader, buffer: ArrayBuffer) {
   if (!meshoptEncoded(buffer)) return;
-  const module = await import('meshoptimizer') as { MeshoptDecoder?: MeshoptDecoderModule };
-  if (!module.MeshoptDecoder) throw new Error('meshopt');
-  await module.MeshoptDecoder.ready;
-  loader.setMeshoptDecoder(module.MeshoptDecoder);
+  const meshopt = await import('meshoptimizer') as { MeshoptDecoder?: MeshoptDecoderModule };
+  if (!meshopt.MeshoptDecoder) throw new Error('meshopt');
+  await meshopt.MeshoptDecoder.ready;
+  loader.setMeshoptDecoder(meshopt.MeshoptDecoder);
 }
 
 async function rememberMesh(id: number, original: ArrayBuffer) {

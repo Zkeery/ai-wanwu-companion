@@ -200,7 +200,7 @@ export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, in
     host.appendChild(renderer.domElement);renderer.domElement.setAttribute('role','img');renderer.domElement.tabIndex=0;
     releases.push(()=>{renderer.domElement.remove();labelLayer.replaceChildren()});
     const previousTouch=host.style.touchAction;host.style.touchAction='none';renderer.domElement.style.touchAction='none';
-    releases.push(()=>{host.style.touchAction=previousTouch;for(const k of ['presentation','camera','environmentMeshes','itemMeshes','meshCharacters','sceneRevision','courtyardScale','seatedCharacters','sleepingCharacters','focusView','houseView','mainDoorOpen','roomDoorOpen','courtyardGateOpen','texturePending','textureLoaded','textureFailed','materialMode','naturalWorld','naturalObstacleCount','naturalIndoor','naturalCapacityBlocked','navigationBlocked','navigationCorrected','navigationRevision','navigationYielding','leisurePreview','televisionOn','journeyActive','journeyWaiting','houseStyle','lifeAudioEnabled','lifeAudioArea','lifeAudioVoices','lifeSpeechStatus','lifeSpeechVoice','lifeSpeechPaused','lifeSpeechTime','lifeSpeechDuration','lifeSpeechError'])delete host.dataset[k]});
+    releases.push(()=>{host.style.touchAction=previousTouch;for(const k of ['presentation','camera','environmentMeshes','itemMeshes','meshCharacters','sceneRevision','courtyardScale','seatedCharacters','sleepingCharacters','focusView','houseView','mainDoorOpen','roomDoorOpen','courtyardGateOpen','texturePending','textureLoaded','textureFailed','materialMode','naturalWorld','naturalObstacleCount','naturalIndoor','naturalCapacityBlocked','navigationBlocked','navigationCorrected','navigationRevision','navigationYielding','leisurePreview','televisionOn','journeyActive','journeyWaiting','houseStyle','lifeAudioEnabled','lifeAudioArea','lifeAudioVoices','lifeSpeechStatus','lifeSpeechVoice','lifeSpeechPaused','lifeSpeechTime','lifeSpeechDuration','lifeSpeechError','roamIntro','roamNearId','roamNearName','effectTier'])delete host.dataset[k]});
     const scene=new T.Scene();releases.push(()=>disposeLivingObject(scene));
     const camera=new T.PerspectiveCamera(36,1,.1,160);
     const controls=new OrbitControls(camera,renderer.domElement);controls.enablePan=false;controls.minDistance=6;controls.maxDistance=26;controls.minPolarAngle=.25;controls.maxPolarAngle=1.42;if(roam)controls.enabled=false;releases.push(()=>controls.dispose());
@@ -211,8 +211,8 @@ export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, in
       controls.touches.ONE=mobile?null:T.TOUCH.ROTATE;
       controls.touches.TWO=T.TOUCH.DOLLY_ROTATE;
       renderer.setPixelRatio(softHome&&!mobile ? window.devicePixelRatio||1 : Math.min(window.devicePixelRatio||1,mobile?1.25:1.5));
-      host.style.touchAction=renderer.domElement.style.touchAction=mobile?'pan-y':'none';
-      host.dataset.touchMode=mobile?'scroll-and-two-finger-view':'drag-view';
+      host.style.touchAction=renderer.domElement.style.touchAction=mobile&&!roam?'pan-y':'none';
+      host.dataset.touchMode=mobile&&!roam?'scroll-and-two-finger-view':'drag-view';
     };
     applyTouchMode();touchMedia?.addEventListener?.('change',applyTouchMode);
     // A normal wheel scroll on a compact page must reach the document. Pinch
@@ -1261,12 +1261,13 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
     const lookDown=(e:PointerEvent)=>{if(!roam||upperFloorView||e.button!==0)return;lookPointer={id:e.pointerId,x:e.clientX,y:e.clientY};};
     const lookMove=(e:PointerEvent)=>{if(!lookPointer||lookPointer.id!==e.pointerId||!roamRig)return;roamRig.drag(e.clientX-lookPointer.x,e.clientY-lookPointer.y);lookPointer.x=e.clientX;lookPointer.y=e.clientY;if(!motion)draw();};
     const lookUp=(e:PointerEvent)=>{if(lookPointer?.id===e.pointerId)lookPointer=null;};
+    const roamReset=()=>{lookPointer=null;roamKeys.clear();};
     const roamWheel=(event:WheelEvent)=>{if(!roam||upperFloorView||!roamRig)return;if(touchMedia?.matches&&!event.ctrlKey)return;event.preventDefault();roamRig.zoom(event.deltaY);if(!motion)draw();};
     const roamDown=(event:KeyboardEvent)=>{if(!roam||upperFloorView)return;const target=event.target as HTMLElement|null;if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.isContentEditable))return;const keyName=event.key.toLowerCase();if(keyName==='-'||keyName==='_'||keyName==='='||keyName==='+'){event.preventDefault();roamRig?.zoom(keyName==='-'||keyName==='_'?120:-120);if(!motion)draw();return;}if(keyName==='w'||keyName==='a'||keyName==='s'||keyName==='d'||keyName.startsWith('arrow')){event.preventDefault();roamKeys.add(keyName);}};
     const roamUp=(event:KeyboardEvent)=>{roamKeys.delete(event.key.toLowerCase());if(event.key==='Escape')lookPointer=null;};
-    renderer.domElement.addEventListener('pointerdown',lookDown);renderer.domElement.addEventListener('pointermove',lookMove);renderer.domElement.addEventListener('pointerup',lookUp);renderer.domElement.addEventListener('wheel',roamWheel,{passive:false});
-    window.addEventListener('keydown',roamDown);window.addEventListener('keyup',roamUp);
-    releases.push(()=>{renderer.domElement.removeEventListener('pointerdown',lookDown);renderer.domElement.removeEventListener('pointermove',lookMove);renderer.domElement.removeEventListener('pointerup',lookUp);renderer.domElement.removeEventListener('wheel',roamWheel);window.removeEventListener('keydown',roamDown);window.removeEventListener('keyup',roamUp);roamKeys.clear();});
+    renderer.domElement.addEventListener('pointerdown',lookDown);window.addEventListener('pointermove',lookMove);window.addEventListener('pointerup',lookUp);window.addEventListener('pointercancel',lookUp);renderer.domElement.addEventListener('wheel',roamWheel,{passive:false});
+    window.addEventListener('keydown',roamDown);window.addEventListener('keyup',roamUp);window.addEventListener('blur',roamReset);
+    releases.push(()=>{renderer.domElement.removeEventListener('pointerdown',lookDown);window.removeEventListener('pointermove',lookMove);window.removeEventListener('pointerup',lookUp);window.removeEventListener('pointercancel',lookUp);renderer.domElement.removeEventListener('wheel',roamWheel);window.removeEventListener('keydown',roamDown);window.removeEventListener('keyup',roamUp);window.removeEventListener('blur',roamReset);roamKeys.clear();});
     function updateSharedMahjong(value:PublicSharedMahjongSnapshot|null){
       if(disposed||!isPersistent())return;
       if(value&&(value.gathering_id!==gathering.id||value.game&&('own_hands' in value.game||value.game.gathering_id!==gathering.id)))return;
