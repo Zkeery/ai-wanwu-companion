@@ -31,6 +31,8 @@ export default function PrivateLivingWorld({ space, companions, visible, readOnl
   const [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
   const [focusedId, setFocusedId] = useState<number | null>(null), [accountLost, setAccountLost] = useState(false);
   const active = useRef(false), locked = useRef(false), session = useRef<string | null>(null), shown = useRef(visible);
+  const arrangeFrame = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (editing) arrangeFrame.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }); }, [editing]);
   const motion = useSyncExternalStore(subscribeView, motionAllowed, () => false);
   const token = useSyncExternalStore(subscribeSession, getToken, () => null);
   const [figures, setFigures] = useState<Record<number, 'pending' | 'ready' | 'failed' | 'absent' | 'unavailable'>>({});
@@ -128,7 +130,7 @@ export default function PrivateLivingWorld({ space, companions, visible, readOnl
   if (!snapshot) return null;
   return <section className={styles.privateWorld} aria-label="伙伴的立体住处">
     <div className="scene-heading-actions">
-      <button className="button" aria-pressed={editing} disabled={busy || editorBusy || uncertain || !visible} onClick={() => { setEditing(value => !value); setFocusedId(null); }}>{editing ? '回到立体生活' : readOnly ? '查看布置与照料' : '布置与照料'}</button>
+      {!editing && <button className="button" disabled={busy || editorBusy || uncertain || !visible} onClick={() => { setEditing(true); setFocusedId(null); }}>{readOnly ? '查看布置与照料' : '布置与照料'}</button>}
       {operatorTools && <button className="button ghost" disabled={busy || editorBusy || !visible} onClick={() => void refresh()}>核对住处</button>}
     </div>
     {error && <p role="alert" className="form-error">{error}</p>}
@@ -143,7 +145,11 @@ export default function PrivateLivingWorld({ space, companions, visible, readOnl
         : state === 'unavailable' ? '暂时无法核对立体形象状态，先保留图片立牌；刷新页面可重新核对。' : '';
       return detail ? <p role="status" key={companion.id}>{companion.name}：{detail}</p> : null;
     })}
-    {editing ? renderEditor({ visible, onBusyChange: setEditorBusy, onSeasonChange: setSeason }) : visible && <SharedLivingWorld3D
+    {editing ? <div className={styles.nightArrange} ref={arrangeFrame}>
+      <div className={styles.arrangeBar}><span><strong>{readOnly ? '查看布置' : '布置模式'}</strong><span className={styles.arrangeHint}>{readOnly ? '看看原来的布置和照料记录。' : '在下面挪动物件、照料植物，布置会自动保存。'}</span></span>
+        <button type="button" disabled={editorBusy} onClick={() => { setEditing(false); setFocusedId(null); }}>回到夜晚院子</button></div>
+      {renderEditor({ visible, onBusyChange: setEditorBusy, onSeasonChange: setSeason })}
+    </div> : visible && <SharedLivingWorld3D
       gathering={snapshot} focusedId={focusedId} onSelect={setFocusedId} animate={motion && !busy && !uncertain} roam onArrange={() => { setEditing(true); setFocusedId(null); }}
       visualStyle="realistic" persistentWorld floorKind="private" localLeisurePreview localRoomTransitions localCompanionDoors localReferenceVilla localNaturalWorld localNaturalLeisure
       emptyMessage={space.resident_here === false ? '伙伴在外面相聚，这里保留原布置。' : undefined}

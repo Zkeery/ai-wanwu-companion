@@ -235,7 +235,7 @@ function SceneEditor({ space, companion, companions, readOnly = false, visible =
         {placed.map((item, index) => <option key={item.id} value={item.id}>{index + 1}. {itemLabel(item)}</option>)}
       </select>
     </label>}
-    <div ref={board} tabIndex={-1} style={palette && !raining ? { background: palette.sky } : undefined} data-season={season ?? 'base'} className={`scene-board ${seasonStyles.seasonBoard} scene-${space.scene_type} ${arranging && !readOnly ? 'arranging' : ''} ${raining ? 'scene-raining' : ''}`} role="group" aria-label="场景" aria-describedby={readOnly ? undefined : 'arrange-help'} aria-busy={busy} onClick={boardClick}>
+    <div ref={board} tabIndex={-1} style={palette && !raining ? { background: palette.sky } : undefined} data-season={season ?? 'base'} data-arrange-board="" className={`scene-board ${seasonStyles.seasonBoard} scene-${space.scene_type} ${arranging && !readOnly ? 'arranging' : ''} ${raining ? 'scene-raining' : ''}`} role="group" aria-label="场景" aria-describedby={readOnly ? undefined : 'arrange-help'} aria-busy={busy} onClick={boardClick}>
       <svg className="scene-landscape" viewBox="0 0 780 420" preserveAspectRatio="none" aria-hidden="true">
         <circle cx="650" cy="65" r="29" fill={raining ? '#edf0f7' : '#ffe9ad'} />
         <path d="M65 76c-7-28 35-40 48-17 23-12 40 10 30 22 32 20-93 23-78-5M390 48c-2-22 29-32 40-13 27-4 31 18 16 23-36 9-82 4-56-10" fill="#fffcf2" opacity=".85" />

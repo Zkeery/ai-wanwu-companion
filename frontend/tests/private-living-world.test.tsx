@@ -141,6 +141,6 @@ it.each(['home', 'forest', 'desert'] as const)('%s retains the original layout e
   expect(screen.getByTestId('saved-world')).toBeInTheDocument(); fireEvent.click(screen.getByRole('button', { name: '布置与照料' }));
   expect(screen.queryByTestId('saved-world')).toBeNull(); expect(screen.getByRole('button', { name: '布置场景' })).toBeInTheDocument();
   expect(screen.getByRole('group', { name: scene_type === 'desert' ? '绿洲沙地' : '场景' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '回到立体生活' })); expect(holder.props?.gathering.items[0]).toMatchObject({ x: .3, y: .4, flipped: true });
+  fireEvent.click(screen.getByRole('button', { name: '回到夜晚院子' })); expect(holder.props?.gathering.items[0]).toMatchObject({ x: .3, y: .4, flipped: true });
   expect(api.living.action).not.toHaveBeenCalled();
 });

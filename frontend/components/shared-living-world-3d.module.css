@@ -100,3 +100,17 @@
   .world.roam .labels :global(button.living3d-name){display:none}
   .world.pageFrame .spatial{height:100%;border:0;border-radius:0}
 }
+
+.nightArrange{scroll-margin-top:16px}
+.nightArrange .arrangeBar{position:sticky;top:10px;z-index:200;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:4px 0 14px;padding:10px 12px 10px 18px;border-radius:20px;background:linear-gradient(180deg,rgba(44,30,72,.94),rgba(32,22,54,.94));backdrop-filter:blur(10px);border:1px solid rgba(255,236,200,.16);box-shadow:0 12px 28px rgba(24,14,44,.28);font-size:14px;line-height:1.5;color:#efe3d2}
+.nightArrange .arrangeBar strong{margin-right:10px;color:#ffd99a}
+.nightArrange .arrangeBar button{border:0;border-radius:999px;padding:10px 18px;background:linear-gradient(180deg,#ffd98f,#f0b25c);color:#3a2610;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(240,178,92,.3)}
+.nightArrange .arrangeBar button:hover:not(:disabled){background:linear-gradient(180deg,#ffe2a6,#f4bd70);color:#3a2610;transform:none;box-shadow:0 4px 14px rgba(240,178,92,.4)}
+.nightArrange .arrangeBar button:disabled{opacity:.55;cursor:default}
+.nightArrange :global([data-arrange-board]){background-color:#2a1d46!important;border-color:rgba(255,236,200,.14)!important;box-shadow:0 18px 40px rgba(24,14,44,.34),inset 0 0 0 1px rgba(255,236,200,.14)!important}
+.nightArrange :global([data-arrange-board])::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,rgba(58,50,128,.9) 0%,rgba(92,78,150,.76) 44%,rgba(62,52,112,.8) 100%);mix-blend-mode:multiply}
+.nightArrange :global([data-arrange-board])::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(circle at 86% 11%,rgba(255,246,220,.95) 0 1.2%,rgba(255,230,176,.26) 2.1%,transparent 13%),radial-gradient(ellipse at 50% 98%,rgba(255,190,110,.2),transparent 55%);mix-blend-mode:screen}
+.nightArrange :global([data-arrange-board] > :not([aria-hidden=true])){z-index:2}
+.nightArrange :global([data-arrange-board] > .selected){z-index:4}
+.nightArrange :global([data-arrange-board] button[data-living-item-id]),.nightArrange :global([data-arrange-board] .scene-item){filter:brightness(.9) saturate(.92) drop-shadow(0 0 10px rgba(255,204,128,.34))}
+@media(max-width:600px){.nightArrange .arrangeBar{top:6px;flex-wrap:nowrap;padding:8px 8px 8px 14px;font-size:13px}.nightArrange .arrangeBar button{padding:9px 14px;white-space:nowrap}.nightArrange .arrangeHint{display:none}}
