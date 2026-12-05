@@ -29,8 +29,8 @@ function smooth(t: number) {
   return x * x * (3 - 2 * x);
 }
 
-function blocked(x: number, z: number, obstacles: readonly RoamObstacle[]) {
-  return obstacles.some(obstacle => x > obstacle.minX - BODY_RADIUS && x < obstacle.maxX + BODY_RADIUS && z > obstacle.minZ - BODY_RADIUS && z < obstacle.maxZ + BODY_RADIUS);
+function blocked(x: number, z: number, obstacles: readonly RoamObstacle[], radius = BODY_RADIUS) {
+  return obstacles.some(obstacle => x > obstacle.minX - radius && x < obstacle.maxX + radius && z > obstacle.minZ - radius && z < obstacle.maxZ + radius);
 }
 
 /** Third-person yard walk. The visitor starts on the path, facing a companion and the house beyond. */
@@ -50,13 +50,36 @@ export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode =
   try { coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 900px), (pointer: coarse)').matches === true; } catch { coarse = false; }
   if (mode === 'auto' && coarse) tier = 'reduced';
 
-  function place(companions: readonly RoamCompanion[]) {
+  function place(companions: readonly RoamCompanion[], obstacles: readonly RoamObstacle[]) {
     const lead = companions.find(companion => companion.preferred) ?? companions[0];
-    if (!lead) return;
-    x = clamp(lead.x + Math.sin(lead.yaw) * 1.75, bounds.minX + BODY_RADIUS, bounds.maxX - BODY_RADIUS);
-    z = clamp(lead.z + Math.cos(lead.yaw) * 1.75, bounds.minZ + BODY_RADIUS, bounds.maxZ - BODY_RADIUS);
-    yaw = Math.atan2(lead.x - x, lead.z - z);
-    spawned = true;
+    if (!lead) return false;
+    const candidates = [1.75, 2.6, 3.4].flatMap(distance => [0, 0.9, -0.9].map(turn => ({ distance, turn })));
+    for (const candidate of candidates) {
+      const facing = lead.yaw + candidate.turn;
+      const nx = clamp(lead.x + Math.sin(facing) * candidate.distance, bounds.minX + BODY_RADIUS, bounds.maxX - BODY_RADIUS);
+      const nz = clamp(lead.z + Math.cos(facing) * candidate.distance, bounds.minZ + BODY_RADIUS, bounds.maxZ - BODY_RADIUS);
+      if (blocked(nx, nz, obstacles)) continue;
+      x = nx;
+      z = nz;
+      yaw = Math.atan2(lead.x - x, lead.z - z);
+      return true;
+    }
+    return false;
+  }
+
+  function keepCameraOutside(cameraX: number, cameraZ: number, obstacles: readonly RoamObstacle[]) {
+    const dx = cameraX - x;
+    const dz = cameraZ - z;
+    let bestX = x;
+    let bestZ = z;
+    for (let step = 1; step <= 10; step++) {
+      const nx = x + dx * (step / 10);
+      const nz = z + dz * (step / 10);
+      if (blocked(nx, nz, obstacles, 0.2)) break;
+      bestX = nx;
+      bestZ = nz;
+    }
+    return { x: bestX, z: bestZ };
   }
 
   function followPose() {
@@ -72,7 +95,7 @@ export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode =
   return {
     step(dt: number, keys: ReadonlySet<string>, companions: readonly RoamCompanion[], nextBounds: RoamBounds, obstacles: readonly RoamObstacle[]): RoamFrame {
       const step = Number.isFinite(dt) ? clamp(dt, 0, 0.05) : 0;
-      if (!spawned && companions.length) place(companions);
+      if (!spawned && companions.length && place(companions, obstacles)) spawned = true;
       let forward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
       let strafe = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
       const length = Math.hypot(forward, strafe);
@@ -89,6 +112,9 @@ export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode =
       if (introLeft > 0) introLeft = Math.max(0, introLeft - step);
       grace = Math.max(0, grace - step);
       const pose = followPose();
+      const outside = keepCameraOutside(pose.camera.x, pose.camera.z, obstacles);
+      pose.camera.x = outside.x;
+      pose.camera.z = outside.z;
       const progress = smooth(1 - introLeft / INTRO_SECONDS);
       const high = { x: x + 5.5, y: 12.5, z: z + 8.5 };
       const camera = introLeft > 0
