@@ -195,7 +195,7 @@ export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, in
   releases.push(() => { delete host.dataset.sceneStyle; });
   function cleanup(){if(disposed)return;disposed=true;renderer.setAnimationLoop(null);for(const release of releases.reverse()){try{release()}catch{ /* Release every independent resource. */ }}}
   try {
-    renderer.setPixelRatio(softHome ? window.devicePixelRatio||1 : Math.min(window.devicePixelRatio||1,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=softHome?T.PCFShadowMap:T.PCFSoftShadowMap;
+    renderer.setPixelRatio(softHome ? window.devicePixelRatio||1 : Math.min(window.devicePixelRatio||1,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
     renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=toon ? 1.05 : options?.realistic ? .96 : 1.15;
     host.appendChild(renderer.domElement);renderer.domElement.setAttribute('role','img');renderer.domElement.tabIndex=0;
     releases.push(()=>{renderer.domElement.remove();labelLayer.replaceChildren()});
@@ -933,10 +933,10 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
       // Keep room close-ups inside their walls when the viewport becomes narrow.
       const nextFit=insideRoom?1:Math.min(1.55,Math.max(1,1.45/camera.aspect)),key=gathering.scene_type+'/'+view+'/'+upperFloorView;
       if(key!==cameraKey){cameraKey=key;fitFactor=nextFit;if(!roaming)resetCamera()}else if(!roaming&&Math.abs(nextFit-fitFactor)>.01){camera.position.sub(controls.target).multiplyScalar(nextFit/fitFactor).add(controls.target);fitFactor=nextFit;updateControls()}else fitFactor=nextFit;
-      if(roaming&&night){
+      if(roam&&night){
         scene.background=new T.Color(night.sky);scene.fog=new T.Fog(night.fog,14,42);renderer.setClearColor(scene.background,1);
-        host.dataset.sceneStyle='night-roam';host.dataset.camera='third-person';
-        renderer.domElement.setAttribute('aria-label','可走动的夜间院子，靠近伙伴可以聊天');
+        host.dataset.sceneStyle='night-roam';host.dataset.camera=roaming?'third-person':'perspective';
+        renderer.domElement.setAttribute('aria-label',roaming?'可走动的夜间院子，靠近伙伴可以聊天':'可转动视角的夜间二楼空间');
       }else{
         scene.background=new T.Color(toon?TOON_SCENE.sky:canNaturalWorld()?(gathering.scene_type==='forest'?'#c4cfc8':'#d9d4c7'):canReferenceVilla()?'#ccd3d5':options?.realistic?'#cadbe6':'#d6e7dc');
         // Narrow screens move the overview camera back. Keep the same atmospheric

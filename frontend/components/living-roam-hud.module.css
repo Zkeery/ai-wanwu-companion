@@ -10,7 +10,9 @@
 .tools button, .panel button, .skip, .dock button { font: inherit; color: inherit; cursor: pointer; }
 .tools button { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid rgba(255, 248, 236, 0.34); border-radius: 50%; background: rgba(28, 22, 42, 0.42); backdrop-filter: blur(16px); }
 .tools button[aria-pressed='true'] { background: rgba(255, 214, 140, 0.28); }
-.tools button:focus-visible, .panel button:focus-visible, .dock button:focus-visible, .dock input:focus-visible, .skip:focus-visible { outline: 3px solid #f0c27a; outline-offset: 2px; }
+.tools button:focus-visible, .panel button:focus-visible, .dock button:focus-visible, .dock input:focus-visible, .skip:focus-visible, .move button:focus-visible, .zoom button:focus-visible { outline: 3px solid #f0c27a; outline-offset: 2px; }
+.hud .tools button:hover:not(:disabled), .hud .panel button:hover:not(:disabled), .hud .send:hover:not(:disabled), .hud .skip:hover:not(:disabled), .hud .move button:hover:not(:disabled), .hud .zoom button:hover:not(:disabled) { background: rgba(255, 240, 210, 0.22); color: #fff8ee; box-shadow: none; transform: none; }
+.hud .tools button:active:not(:disabled), .hud .panel button:active:not(:disabled), .hud .send:active:not(:disabled), .hud .skip:active:not(:disabled), .hud .move button:active:not(:disabled), .hud .zoom button:active:not(:disabled) { background: rgba(255, 240, 210, 0.3); color: #fff8ee; box-shadow: none; transform: none; }
 .panel { position: absolute; top: 62px; right: 16px; display: grid; gap: 8px; width: min(240px, calc(100% - 32px)); padding: 12px; border: 1px solid rgba(255, 248, 236, 0.3); border-radius: 18px; background: rgba(24, 18, 36, 0.72); backdrop-filter: blur(18px); pointer-events: auto; }
 .panel p { margin: 0; color: #f3e7d4; font-size: 13px; }
 .panel button { min-height: 36px; border: 1px solid rgba(255, 248, 236, 0.24); border-radius: 12px; background: rgba(255, 255, 255, 0.08); }

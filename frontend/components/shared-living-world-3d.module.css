@@ -97,5 +97,6 @@
   .world .tools{gap:8px}
   .world .tools>span{font-size:13px;line-height:1.6}
   .world.roam .spatial{height:clamp(460px,74svh,680px)}
+  .world.roam .labels :global(button.living3d-name){display:none}
   .world.pageFrame .spatial{height:100%;border:0;border-radius:0}
 }

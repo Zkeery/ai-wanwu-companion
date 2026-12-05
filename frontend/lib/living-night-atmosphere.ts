@@ -3,8 +3,8 @@ import type { RoamEffectTier } from './living-roam-rig';
 
 type SceneKind = 'home' | 'forest' | 'desert';
 
-const SKY: Record<SceneKind, string> = { home: '#2a1c4e', forest: '#1b2740', desert: '#3d2a4e' };
-const FOG: Record<SceneKind, string> = { home: '#342454', forest: '#243044', desert: '#4a3458' };
+const SKY: Record<SceneKind, string> = { home: '#2a1c4e', forest: '#1b2740', desert: '#281b44' };
+const FOG: Record<SceneKind, string> = { home: '#342454', forest: '#243044', desert: '#332350' };
 
 function kindOf(sceneType: string): SceneKind {
   return sceneType === 'forest' || sceneType === 'desert' ? sceneType : 'home';
