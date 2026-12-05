@@ -1,4 +1,5 @@
 import type { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { appFetch as fetch } from './base-path';
 
 const DB_NAME = 'wanwu-courtyard-mesh';
 const STORE = 'meshes';

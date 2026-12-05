@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MeshoptEncoder } from 'meshoptimizer';
-import { meshoptCompressGlb } from '@/lib/living-mesh-cache';
+import { loadCourtyardMeshBuffer, meshoptCompressGlb } from '@/lib/living-mesh-cache';
 
 function glb(bytes: Uint8Array) {
   const json = new TextEncoder().encode(JSON.stringify({
@@ -22,6 +22,20 @@ function glb(bytes: Uint8Array) {
   out.set(bytes, binAt + 8);
   return out.buffer;
 }
+
+describe('courtyard mesh download', () => {
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  it('asks for the model inside the mounted application path', async () => {
+    vi.stubEnv('NEXT_PUBLIC_BASE_PATH', '/partner');
+    const fetchMock = vi.fn(async () => new Response(new Uint8Array([103, 108, 84, 70]).buffer));
+    vi.stubGlobal('fetch', fetchMock);
+    const downloaded = await loadCourtyardMeshBuffer(23, { Authorization: 'Bearer token' });
+    expect(fetchMock).toHaveBeenCalledWith('/partner/api/v1/characters/23/courtyard-mesh', expect.objectContaining({ headers: { Authorization: 'Bearer token' } }));
+    expect(downloaded.cached).toBe(false);
+    expect(downloaded.bytes.byteLength).toBe(4);
+  });
+});
 
 describe('courtyard mesh compression', () => {
   it('returns the original path for a file that is not a glb', async () => {
