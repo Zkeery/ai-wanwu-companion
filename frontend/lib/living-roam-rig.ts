@@ -23,7 +23,7 @@ const ROOM_DISTANCE = 3;
 const ROOM_CEILING = 2.35;
 const ROOM_WALL_GAP = 0.12;
 
-export type RoamStepOptions = { room?: boolean };
+export type RoamStepOptions = { room?: boolean; cameraObstacles?: readonly RoamObstacle[] };
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -121,7 +121,7 @@ export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode =
       if (introLeft > 0) introLeft = Math.max(0, introLeft - step);
       grace = Math.max(0, grace - step);
       const pose = followPose(room);
-      const outside = keepCameraOutside(pose.camera.x, pose.camera.z, obstacles);
+      const outside = keepCameraOutside(pose.camera.x, pose.camera.z, options.cameraObstacles ?? obstacles);
       pose.camera.x = room ? clamp(outside.x, nextBounds.minX + ROOM_WALL_GAP, nextBounds.maxX - ROOM_WALL_GAP) : outside.x;
       pose.camera.z = room ? clamp(outside.z, nextBounds.minZ + ROOM_WALL_GAP, nextBounds.maxZ - ROOM_WALL_GAP) : outside.z;
       const progress = smooth(1 - introLeft / INTRO_SECONDS);

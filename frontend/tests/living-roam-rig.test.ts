@@ -61,6 +61,16 @@ describe('courtyard roam rig', () => {
     expect(outside.camera.z - outside.player.z).toBeGreaterThan(3);
   });
 
+  it('keeps the follow distance over low furniture but stops at walls', () => {
+    const chair = { minX: -0.4, maxX: 0.4, minZ: 1.2, maxZ: 1.8 };
+    const rig = createRoamRig(bounds, 'reduced');
+    rig.moveTo(0, 0, Math.PI);
+    const overChair = rig.step(0.016, new Set(), [], bounds, [chair], { cameraObstacles: [] });
+    expect(overChair.camera.z).toBeGreaterThan(4);
+    const atWall = rig.step(0.016, new Set(), [], bounds, [chair], { cameraObstacles: [chair] });
+    expect(atWall.camera.z).toBeLessThan(1.2);
+  });
+
   it('drops light shafts only after a stretch of slow frames', () => {
     const rig = createRoamRig(bounds, 'auto');
     rig.skipIntro();

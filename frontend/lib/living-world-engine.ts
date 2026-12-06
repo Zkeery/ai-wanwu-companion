@@ -971,6 +971,8 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
     // Doorways are crossed with the door prompt, so a swinging leaf never fences the visitor away from it.
     const roamDoorPart=/^(home-main-entry-door|home-room-connection-door|natural-entry-door-swing)/;
     function roamObstacles(area:'outdoor'|'indoor'|'bedroom'){return areaObstacles(area,navObstacles).filter(o=>!roamDoorPart.test(o.source));}
+    // Tables, chairs and planters sit below the follow camera; only full-height solids may pull it in.
+    const roamCameraBlocker=/wall|partition|surround|gate-(?:posts|leaf|panel)|fireplace|bookcase|tree-trunk/;
     function roamFreeSpot(spawn:{x:number;z:number},area:'outdoor'|'indoor'|'bedroom'){
       const bounds=boundsFor(area),obstacles=roamObstacles(area),radius=.45;
       const free=(x:number,z:number)=>x>bounds.minX+radius&&x<bounds.maxX-radius&&z>bounds.minZ+radius&&z<bounds.maxZ-radius&&!obstacles.some(o=>x>o.minX-radius&&x<o.maxX+radius&&z>o.minZ-radius&&z<o.maxZ+radius);
@@ -987,8 +989,8 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
       if(door&&(!center||!roamPlayer||Math.hypot(center.x-roamPlayer.x,center.z-roamPlayer.z)>7))return false;
       if(!doors[way.door].open)setDoorOpen(way.door,true,'manual',false);
       refreshNavigation();
-      const spot=roamFreeSpot(way.spawn,way.to),from=center??way.spawn;
-      const facing=Math.hypot(spot.x-from.x,spot.z-from.z)>.05?Math.atan2(spot.x-from.x,spot.z-from.z):roamArea==='outdoor'?Math.PI:0;
+      const spot=roamFreeSpot(way.spawn,way.to),room=boundsFor(way.to),middle={x:(room.minX+room.maxX)/2,z:(room.minZ+room.maxZ)/2};
+      const facing=Math.atan2(middle.x-spot.x,middle.z-spot.z);
       if(!roamRig.moveTo(spot.x,spot.z,facing))return false;
       roamArea=way.to;roamDoorway=null;host.dataset.roamArea=roamArea;delete host.dataset.roamDoor;
       options?.onRoamAreaChange?.(roamArea);
@@ -1002,7 +1004,7 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
       const nowMs=performance.now(),dt=roamStamp?Math.min(.05,Math.max(0,(nowMs-roamStamp)/1000)):0;roamStamp=nowMs;roamRig.noteFrame(dt);refreshNavigation();
       const housed=gathering.scene_type==='home'||canNaturalIndoor();
       const companions=[...avatars.entries()].flatMap(([id,avatar])=>{const companion=gathering.companions.find(item=>item.id===id);const area=avatar.root.userData.homePresenceArea??avatar.root.userData.homeRegion??'outdoor';if(housed&&area!==roamArea)return [];return [{id,name:companion?.name??'',x:avatar.root.position.x,z:avatar.root.position.z,yaw:avatar.root.rotation.y,preferred:companion?.owner_id===gathering.me}];});
-      const frame=roamRig.step(dt,roamKeys,companions,boundsFor(roamArea),roamObstacles(roamArea),{room:roamArea!=='outdoor'});
+      const solids=roamObstacles(roamArea),frame=roamRig.step(dt,roamKeys,companions,boundsFor(roamArea),solids,{room:roamArea!=='outdoor',cameraObstacles:solids.filter(o=>roamCameraBlocker.test(o.source))});
       camera.position.set(frame.camera.x,frame.camera.y,frame.camera.z);camera.lookAt(frame.look.x,frame.look.y,frame.look.z);
       roamPlayer={x:frame.player.x,z:frame.player.z};
       let doorway:typeof roamDoorway=null,gap=2.3;
