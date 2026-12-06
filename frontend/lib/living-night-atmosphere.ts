@@ -38,9 +38,8 @@ export function createNightAtmosphere(sceneType: string) {
   for (const [index, spot] of spots[kind].entries()) {
     const light = new THREE.PointLight(warm[index % warm.length], index === 2 ? 4.2 : 2.8, 11, 1.4);
     light.position.set(spot[0], spot[1], spot[2]);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffe1a8' }));
-    bulb.position.copy(light.position);
-    lanterns.add(light, bulb);
+    // Light only: a visible bulb here would float mid-air at eye height and fill the view when walked into.
+    lanterns.add(light);
   }
 
   const rayMaterial = new THREE.MeshBasicMaterial({
