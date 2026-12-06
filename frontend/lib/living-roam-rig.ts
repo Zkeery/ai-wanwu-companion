@@ -19,6 +19,11 @@ const BODY_RADIUS = 0.42;
 const NEAR_DISTANCE = 1.85;
 const MIN_DISTANCE = 2.4;
 const MAX_DISTANCE = 8.2;
+const ROOM_DISTANCE = 3;
+const ROOM_CEILING = 2.35;
+const ROOM_WALL_GAP = 0.12;
+
+export type RoamStepOptions = { room?: boolean };
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -82,18 +87,20 @@ export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode =
     return { x: bestX, z: bestZ };
   }
 
-  function followPose() {
+  function followPose(room: boolean) {
+    const reach = room ? Math.min(distance, ROOM_DISTANCE) : distance;
     const lookX = x + Math.sin(yaw) * 1.35;
     const lookZ = z + Math.cos(yaw) * 1.35;
     const lookY = 1.2 + pitch * 0.35;
-    const cameraX = x - Math.sin(yaw) * distance * Math.cos(pitch);
-    const cameraZ = z - Math.cos(yaw) * distance * Math.cos(pitch);
-    const cameraY = 1.25 + distance * 0.06 + Math.sin(pitch) * distance * 0.45;
-    return { camera: { x: cameraX, y: cameraY, z: cameraZ }, look: { x: lookX, y: lookY, z: lookZ } };
+    const cameraX = x - Math.sin(yaw) * reach * Math.cos(pitch);
+    const cameraZ = z - Math.cos(yaw) * reach * Math.cos(pitch);
+    const cameraY = 1.25 + reach * 0.06 + Math.sin(pitch) * reach * 0.45;
+    return { camera: { x: cameraX, y: room ? Math.min(cameraY, ROOM_CEILING) : cameraY, z: cameraZ }, look: { x: lookX, y: lookY, z: lookZ } };
   }
 
   return {
-    step(dt: number, keys: ReadonlySet<string>, companions: readonly RoamCompanion[], nextBounds: RoamBounds, obstacles: readonly RoamObstacle[]): RoamFrame {
+    step(dt: number, keys: ReadonlySet<string>, companions: readonly RoamCompanion[], nextBounds: RoamBounds, obstacles: readonly RoamObstacle[], options: RoamStepOptions = {}): RoamFrame {
+      const room = options.room === true;
       const step = Number.isFinite(dt) ? clamp(dt, 0, 0.05) : 0;
       if (!spawned && companions.length && place(companions, obstacles)) spawned = true;
       let forward = (keys.has('w') || keys.has('arrowup') ? 1 : 0) - (keys.has('s') || keys.has('arrowdown') ? 1 : 0);
@@ -102,8 +109,9 @@ export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode =
       if (length > 1) { forward /= length; strafe /= length; }
       if (length > 0) {
         introLeft = 0;
-        const nx = x + (Math.sin(yaw) * forward + Math.cos(yaw) * strafe) * WALK_SPEED * step;
-        const nz = z + (Math.cos(yaw) * forward - Math.sin(yaw) * strafe) * WALK_SPEED * step;
+        // Screen-right for a camera behind the visitor (Y up) is (-cos yaw, sin yaw).
+        const nx = x + (Math.sin(yaw) * forward - Math.cos(yaw) * strafe) * WALK_SPEED * step;
+        const nz = z + (Math.cos(yaw) * forward + Math.sin(yaw) * strafe) * WALK_SPEED * step;
         const cx = clamp(nx, nextBounds.minX + BODY_RADIUS, nextBounds.maxX - BODY_RADIUS);
         const cz = clamp(nz, nextBounds.minZ + BODY_RADIUS, nextBounds.maxZ - BODY_RADIUS);
         if (!blocked(cx, cz, obstacles)) { x = cx; z = cz; }
@@ -112,10 +120,10 @@ export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode =
       }
       if (introLeft > 0) introLeft = Math.max(0, introLeft - step);
       grace = Math.max(0, grace - step);
-      const pose = followPose();
+      const pose = followPose(room);
       const outside = keepCameraOutside(pose.camera.x, pose.camera.z, obstacles);
-      pose.camera.x = outside.x;
-      pose.camera.z = outside.z;
+      pose.camera.x = room ? clamp(outside.x, nextBounds.minX + ROOM_WALL_GAP, nextBounds.maxX - ROOM_WALL_GAP) : outside.x;
+      pose.camera.z = room ? clamp(outside.z, nextBounds.minZ + ROOM_WALL_GAP, nextBounds.maxZ - ROOM_WALL_GAP) : outside.z;
       const progress = smooth(1 - introLeft / INTRO_SECONDS);
       const high = { x: x + 5.5, y: 12.5, z: z + 8.5 };
       const camera = introLeft > 0
@@ -143,6 +151,16 @@ export function createRoamRig(bounds: RoamBounds, qualityMode: RoamQualityMode =
       distance = clamp(distance * (deltaY > 0 ? 1.08 : 0.92), MIN_DISTANCE, MAX_DISTANCE);
     },
     skipIntro() { introLeft = 0; },
+    /** Steps the visitor through a doorway: lands on the far side, facing into the new room. */
+    moveTo(nextX: number, nextZ: number, facing: number) {
+      if (![nextX, nextZ, facing].every(Number.isFinite)) return false;
+      x = nextX;
+      z = nextZ;
+      yaw = facing;
+      spawned = true;
+      introLeft = 0;
+      return true;
+    },
     setQuality(next: RoamQualityMode) {
       mode = next;
       if (next === 'full') tier = 'full';

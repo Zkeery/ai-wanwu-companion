@@ -33,6 +33,34 @@ describe('courtyard roam rig', () => {
     expect(frame.quality).toBe('reduced');
   });
 
+  it('strafes toward the side of the screen that was pressed', () => {
+    const rig = createRoamRig(bounds, 'reduced');
+    rig.moveTo(0, 0, Math.PI);
+    let frame = rig.step(0.016, new Set(), [], bounds, []);
+    const cameraBehind = frame.camera.z > frame.player.z;
+    for (let step = 0; step < 10; step++) frame = rig.step(0.05, new Set(['d']), [], bounds, []);
+    expect(cameraBehind).toBe(true);
+    expect(frame.player.x).toBeGreaterThan(0.5);
+    for (let step = 0; step < 20; step++) frame = rig.step(0.05, new Set(['arrowleft']), [], bounds, []);
+    expect(frame.player.x).toBeLessThan(-0.5);
+  });
+
+  it('steps through a doorway and keeps the camera low and inside a room', () => {
+    const room = { minX: -3, maxX: 0, minZ: -4, maxZ: -0.5 };
+    const rig = createRoamRig(bounds, 'reduced');
+    expect(rig.moveTo(-1.5, -1.2, Math.PI)).toBe(true);
+    expect(rig.moveTo(Number.NaN, 0, 0)).toBe(false);
+    for (let step = 0; step < 6; step++) rig.zoom(400);
+    const frame = rig.step(0.016, new Set(), [], room, [], { room: true });
+    expect(frame.intro).toBe(false);
+    expect(frame.player).toEqual({ x: -1.5, z: -1.2, yaw: Math.PI });
+    expect(frame.camera.y).toBeLessThanOrEqual(2.35);
+    expect(frame.camera.z).toBeLessThanOrEqual(room.maxZ);
+    expect(frame.camera.x).toBeGreaterThanOrEqual(room.minX);
+    const outside = rig.step(0.016, new Set(), [], bounds, []);
+    expect(outside.camera.z - outside.player.z).toBeGreaterThan(3);
+  });
+
   it('drops light shafts only after a stretch of slow frames', () => {
     const rig = createRoamRig(bounds, 'auto');
     rig.skipIntro();
