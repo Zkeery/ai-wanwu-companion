@@ -71,6 +71,26 @@ describe('living roam hud', () => {
     expect(screen.getByLabelText('给小缺的话')).toBe(document.activeElement);
   });
 
+  it('offers the doorway the visitor is standing at and walks through it', () => {
+    const onDoor = vi.fn();
+    const props = {
+      gathering: sampleGathering(), ready: true, failed: false, paused: false, soundOn: false, upstairs: false, canUpstairs: true,
+      intro: false, tier: 'full' as const, texturePending: false, chat: 'local' as const,
+      onPause: vi.fn(), onSound: vi.fn(), onUpstairs: vi.fn(), onSkipIntro: vi.fn(), onQuality: vi.fn(), onFocusCompanion: vi.fn(), onDoor,
+    };
+    const { rerender } = render(<LivingRoamHud {...props} nearName="" door="" />);
+    act(() => { vi.advanceTimersByTime(800); });
+    expect(screen.queryByRole('button', { name: /进屋看看/ })).not.toBeInTheDocument();
+    rerender(<LivingRoamHud {...props} nearName="小缺" door="outdoor-indoor" />);
+    fireEvent.click(screen.getByRole('button', { name: /进屋看看/ }));
+    expect(onDoor).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('靠近小缺 · 按 E 聊天')).toBeInTheDocument();
+    rerender(<LivingRoamHud {...props} nearName="" door="indoor-outdoor" />);
+    expect(screen.getByRole('button', { name: /出门回院子/ })).toBeInTheDocument();
+    rerender(<LivingRoamHud {...props} nearName="" door="indoor-bedroom" />);
+    expect(screen.getByRole('button', { name: /进卧室/ })).toBeInTheDocument();
+  });
+
   it('clears the preview chat note after typing or timeout and releases walk on lost capture', () => {
     const onWalk = vi.fn();
     render(<LivingRoamHud

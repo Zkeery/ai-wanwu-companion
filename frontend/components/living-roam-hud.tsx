@@ -17,6 +17,8 @@ type Props = {
   upstairs: boolean;
   canUpstairs: boolean;
   nearName: string;
+  door?: string;
+  onDoor?: () => void;
   selectedId?: number | null;
   chatFocusTick?: number;
   intro: boolean;
@@ -35,7 +37,7 @@ type Props = {
 };
 
 export default function LivingRoamHud({
-  gathering, ready, failed, paused, soundOn, upstairs, canUpstairs, nearName, selectedId = null, chatFocusTick = 0, intro, tier, texturePending, chat,
+  gathering, ready, failed, paused, soundOn, upstairs, canUpstairs, nearName, door = '', onDoor, selectedId = null, chatFocusTick = 0, intro, tier, texturePending, chat,
   onPause, onSound, onUpstairs, onSkipIntro, onQuality, onArrange, onFocusCompanion, onZoom, onWalk,
 }: Props) {
   const router = useRouter();
@@ -53,6 +55,7 @@ export default function LivingRoamHud({
   const owner = gathering.companions.find(companion => companion.owner_id === gathering.me) ?? gathering.companions[0];
   const place = gathering.scene_type === 'desert' ? '绿洲' : gathering.scene_type === 'forest' ? '营地' : '院子';
   const title = `万物伙伴 · ${owner?.name ?? '我'}的${place}`;
+  const doorLabel = door && onDoor ? ({ 'outdoor-indoor': '进屋看看', 'indoor-outdoor': `出门回${place}`, 'indoor-bedroom': '进卧室', 'bedroom-indoor': '离开卧室' } as Record<string, string>)[door] ?? '' : '';
   const nearCompanion = nearName ? gathering.companions.find(companion => companion.name === nearName) : undefined;
   const activePickedId = picked && picked.tick === chatFocusTick && (!nearName || picked.near === nearName) ? picked.id : null;
   const pickedCompanion = activePickedId != null ? gathering.companions.find(companion => companion.id === activePickedId) : undefined;
@@ -114,7 +117,7 @@ export default function LivingRoamHud({
   return <div className={styles.hud}>
     <div className={styles.top}>
       <div className={styles.brand}><span className={styles.mark} aria-hidden="true">月</span><strong>{title}</strong></div>
-      <p className={styles.hint} data-hidden={hintVisible ? 'false' : 'true'}>方向键走动 · 拖动转视角 · - 缩小 + 放大 · 靠近伙伴按 E 聊天</p>
+      <p className={styles.hint} data-hidden={hintVisible ? 'false' : 'true'}>方向键走动 · 拖动转视角 · 靠近伙伴按 E 聊天 · 走到门口按 F 进出</p>
       <div className={styles.tools}>
         <button type="button" aria-label="设置" aria-expanded={settingsOpen} onClick={() => { setSettingsOpen(open => !open); setPeopleOpen(false); }}><Settings size={16} aria-hidden="true" /></button>
         <button type="button" aria-label={soundOn ? '关闭声音' : '打开声音'} aria-pressed={soundOn} onClick={onSound}>{soundOn ? <Volume2 size={16} aria-hidden="true" /> : <VolumeX size={16} aria-hidden="true" />}</button>
@@ -135,6 +138,7 @@ export default function LivingRoamHud({
       {gathering.companions.length === 0 && <p>院子已经备好，先拍一样东西，伙伴就会过来。</p>}
       {gathering.companions.map(companion => <button type="button" key={companion.id} onClick={() => { setPicked({ id: companion.id, near: nearName, tick: chatFocusTick }); onFocusCompanion(companion.id); setPeopleOpen(false); input.current?.focus(); }}>{companion.name}</button>)}
     </div>}
+    {doorLabel && !curtain && <button type="button" className={styles.door} data-stacked={nearName && !note ? 'true' : 'false'} onClick={onDoor}>{doorLabel}<kbd>F</kbd></button>}
     {nearName && !curtain && !note && <p className={styles.prompt}>靠近{nearName} · 按 E 聊天</p>}
     {note && <p className={styles.note} role="status">{note}</p>}
     <div className={styles.move} role="group" aria-label="走动">

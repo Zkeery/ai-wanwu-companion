@@ -182,7 +182,7 @@ function environment(sceneType: string, season: string | null) {
   return g;
 }
 
-export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, initial: Gathering, select: (id: number) => void, onDoorChange?: (id: HomeWorldDoorId, open: boolean, source?: 'manual'|'companion') => void, options?: { strictLeisureContacts?: boolean; cartoonScene?: boolean; persistentWorld?: boolean; onLeisureRequest?: (request: LivingLeisureRequest) => void; realistic?: boolean; localLeisurePreview?: boolean; localRoomTransitions?: boolean; localCompanionDoors?: boolean; localReferenceVilla?: boolean; localNaturalWorld?:boolean;localNaturalLeisure?:boolean; localSpeechClips?:Readonly<Record<string,string>>; localQuietAudio?:boolean; localMahjongGame?:boolean; localMahjongRules?:'basic'|'sichuan'; localMahjongPreset?:HomeMahjongGamePreset; localMahjongRandom?:()=>number; onLocalMahjongChange?:(state:HomeMahjongGameSnapshot|null)=>void; onSpeechChange?:(state:HomeLocalSpeechSnapshot)=>void; localFloorStorage?:boolean;onFloorSaveChange?:(status:'saved'|'restored'|'unavailable'|'rejected')=>void; onFloorLifeChange?:(visits:{id:number;phase:string;floor:number;activity:VillaActivity}[])=>void; onFloorVisitChange?: (visit:{id:number;phase:string;floor:number}|null)=>void; onJourneyChange?: (presence:HomePresenceSnapshot|null)=>void; initialLeisure?: readonly {activity:HomeLeisureActivity;actorIds:number[]}[]; onLeisureChange?: (state:HomeLeisureSnapshot,focus?:HomeLeisureActivity,error?:string)=>void; roam?: boolean; roamQuality?: 'auto' | 'full' | 'reduced' }) {
+export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, initial: Gathering, select: (id: number) => void, onDoorChange?: (id: HomeWorldDoorId, open: boolean, source?: 'manual'|'companion') => void, options?: { strictLeisureContacts?: boolean; cartoonScene?: boolean; persistentWorld?: boolean; onLeisureRequest?: (request: LivingLeisureRequest) => void; realistic?: boolean; localLeisurePreview?: boolean; localRoomTransitions?: boolean; localCompanionDoors?: boolean; localReferenceVilla?: boolean; localNaturalWorld?:boolean;localNaturalLeisure?:boolean; localSpeechClips?:Readonly<Record<string,string>>; localQuietAudio?:boolean; localMahjongGame?:boolean; localMahjongRules?:'basic'|'sichuan'; localMahjongPreset?:HomeMahjongGamePreset; localMahjongRandom?:()=>number; onLocalMahjongChange?:(state:HomeMahjongGameSnapshot|null)=>void; onSpeechChange?:(state:HomeLocalSpeechSnapshot)=>void; localFloorStorage?:boolean;onFloorSaveChange?:(status:'saved'|'restored'|'unavailable'|'rejected')=>void; onFloorLifeChange?:(visits:{id:number;phase:string;floor:number;activity:VillaActivity}[])=>void; onFloorVisitChange?: (visit:{id:number;phase:string;floor:number}|null)=>void; onJourneyChange?: (presence:HomePresenceSnapshot|null)=>void; initialLeisure?: readonly {activity:HomeLeisureActivity;actorIds:number[]}[]; onLeisureChange?: (state:HomeLeisureSnapshot,focus?:HomeLeisureActivity,error?:string)=>void; roam?: boolean; roamQuality?: 'auto' | 'full' | 'reduced'; onRoamAreaChange?: (area: 'outdoor' | 'indoor' | 'bedroom') => void }) {
   const roam = options?.roam === true;
   const toon = !roam && options?.cartoonScene === true;
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power',stencil:toon&&initial.scene_type==='home'});
@@ -190,6 +190,8 @@ export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, in
   let night: ReturnType<typeof createNightAtmosphere> | null = null;
   const roamKeys = new Set<string>();
   let roamStamp = 0;
+  let roamArea: 'outdoor' | 'indoor' | 'bedroom' = 'outdoor';
+  let roamDoorway: { door: HomeWorldDoorId; to: 'outdoor' | 'indoor' | 'bedroom'; spawn: { x: number; z: number } } | null = null;
   let softHome = toon && initial.scene_type === 'home';
   const releases:(()=>void)[]=[()=>{renderer.dispose();renderer.forceContextLoss();}];let disposed=false;
   releases.push(() => { delete host.dataset.sceneStyle; });
@@ -200,7 +202,7 @@ export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, in
     host.appendChild(renderer.domElement);renderer.domElement.setAttribute('role','img');renderer.domElement.tabIndex=0;
     releases.push(()=>{renderer.domElement.remove();labelLayer.replaceChildren()});
     const previousTouch=host.style.touchAction;host.style.touchAction='none';renderer.domElement.style.touchAction='none';
-    releases.push(()=>{host.style.touchAction=previousTouch;for(const k of ['presentation','camera','environmentMeshes','itemMeshes','meshCharacters','sceneRevision','courtyardScale','seatedCharacters','sleepingCharacters','focusView','houseView','mainDoorOpen','roomDoorOpen','courtyardGateOpen','texturePending','textureLoaded','textureFailed','materialMode','naturalWorld','naturalObstacleCount','naturalIndoor','naturalCapacityBlocked','navigationBlocked','navigationCorrected','navigationRevision','navigationYielding','leisurePreview','televisionOn','journeyActive','journeyWaiting','houseStyle','lifeAudioEnabled','lifeAudioArea','lifeAudioVoices','lifeSpeechStatus','lifeSpeechVoice','lifeSpeechPaused','lifeSpeechTime','lifeSpeechDuration','lifeSpeechError','roamIntro','roamNearId','roamNearName','effectTier'])delete host.dataset[k]});
+    releases.push(()=>{host.style.touchAction=previousTouch;for(const k of ['presentation','camera','environmentMeshes','itemMeshes','meshCharacters','sceneRevision','courtyardScale','seatedCharacters','sleepingCharacters','focusView','houseView','mainDoorOpen','roomDoorOpen','courtyardGateOpen','texturePending','textureLoaded','textureFailed','materialMode','naturalWorld','naturalObstacleCount','naturalIndoor','naturalCapacityBlocked','navigationBlocked','navigationCorrected','navigationRevision','navigationYielding','leisurePreview','televisionOn','journeyActive','journeyWaiting','houseStyle','lifeAudioEnabled','lifeAudioArea','lifeAudioVoices','lifeSpeechStatus','lifeSpeechVoice','lifeSpeechPaused','lifeSpeechTime','lifeSpeechDuration','lifeSpeechError','roamIntro','roamNearId','roamNearName','roamArea','roamDoor','effectTier'])delete host.dataset[k]});
     const scene=new T.Scene();releases.push(()=>disposeLivingObject(scene));
     const camera=new T.PerspectiveCamera(36,1,.1,160);
     const controls=new OrbitControls(camera,renderer.domElement);controls.enablePan=false;controls.minDistance=6;controls.maxDistance=26;controls.minPolarAngle=.25;controls.maxPolarAngle=1.42;if(roam)controls.enabled=false;releases.push(()=>controls.dispose());
@@ -948,15 +950,65 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
       host.dataset.presentation=gathering.scene_type==='home'?'home-world':'world';host.dataset.focusView=view;
       const shadow=gathering.scene_type==='home'?19:canNaturalWorld()?14:9;light.shadow.camera.left=-shadow;light.shadow.camera.right=shadow;light.shadow.camera.top=shadow;light.shadow.camera.bottom=-shadow;light.shadow.radius=softHome?4.5:roaming?3:1;light.shadow.intensity=softHome?.58:1;light.shadow.camera.updateProjectionMatrix();
     }
+    const roamDoorCenters=new Map<HomeWorldDoorId,{object:T.Object3D;center:{x:number;z:number}}>();
+    function roamDoorCenter(id:HomeWorldDoorId){
+      const object=decoration?.getObjectByName(id);if(!object)return null;
+      const cached=roamDoorCenters.get(id);if(cached?.object===object)return cached.center;
+      const box=new T.Box3().setFromObject(object,true);if(box.isEmpty())return null;
+      const center={x:(box.min.x+box.max.x)/2,z:(box.min.z+box.max.z)/2};roamDoorCenters.set(id,{object,center});return center;
+    }
+    function roamDoorways(){
+      if(gathering.scene_type!=='home'&&!canNaturalIndoor())return [];
+      const portals=journeyPortals();
+      return [
+        {door:portals.main.door,from:'outdoor',to:'indoor',spawn:portals.main.after},
+        {door:portals.main.door,from:'indoor',to:'outdoor',spawn:portals.main.before},
+        {door:portals.bedroom.door,from:'indoor',to:'bedroom',spawn:portals.bedroom.after},
+        {door:portals.bedroom.door,from:'bedroom',to:'indoor',spawn:portals.bedroom.before},
+      ] as const;
+    }
+    let roamPlayer:{x:number;z:number}|null=null;
+    // Doorways are crossed with the door prompt, so a swinging leaf never fences the visitor away from it.
+    const roamDoorPart=/^(home-main-entry-door|home-room-connection-door|natural-entry-door-swing)/;
+    function roamObstacles(area:'outdoor'|'indoor'|'bedroom'){return areaObstacles(area,navObstacles).filter(o=>!roamDoorPart.test(o.source));}
+    function roamFreeSpot(spawn:{x:number;z:number},area:'outdoor'|'indoor'|'bedroom'){
+      const bounds=boundsFor(area),obstacles=roamObstacles(area),radius=.45;
+      const free=(x:number,z:number)=>x>bounds.minX+radius&&x<bounds.maxX-radius&&z>bounds.minZ+radius&&z<bounds.maxZ-radius&&!obstacles.some(o=>x>o.minX-radius&&x<o.maxX+radius&&z>o.minZ-radius&&z<o.maxZ+radius);
+      if(free(spawn.x,spawn.z))return spawn;
+      for(const ring of [.35,.7,1.05,1.4])for(let n=0;n<8;n++){const angle=n*Math.PI/4,x=spawn.x+Math.sin(angle)*ring,z=spawn.z+Math.cos(angle)*ring;if(free(x,z))return {x,z};}
+      return spawn;
+    }
+    function passRoamDoorway(door?:HomeWorldDoorId){
+      if(disposed||!roam||!roamRig||upperFloorView)return false;
+      const way=roamDoorways().find(w=>w.from===roamArea&&(door?w.door===door:w.door===roamDoorway?.door&&w.to===roamDoorway?.to));
+      if(!way)return false;
+      const center=roamDoorCenter(way.door);
+      // Clicking a door from across the yard still walks over to it; only very distant doors are ignored.
+      if(door&&(!center||!roamPlayer||Math.hypot(center.x-roamPlayer.x,center.z-roamPlayer.z)>7))return false;
+      if(!doors[way.door].open)setDoorOpen(way.door,true,'manual',false);
+      refreshNavigation();
+      const spot=roamFreeSpot(way.spawn,way.to),from=center??way.spawn;
+      const facing=Math.hypot(spot.x-from.x,spot.z-from.z)>.05?Math.atan2(spot.x-from.x,spot.z-from.z):roamArea==='outdoor'?Math.PI:0;
+      if(!roamRig.moveTo(spot.x,spot.z,facing))return false;
+      roamArea=way.to;roamDoorway=null;host.dataset.roamArea=roamArea;delete host.dataset.roamDoor;
+      options?.onRoamAreaChange?.(roamArea);
+      if(!motion)draw();
+      return true;
+    }
     function applyRoamFrame(){
       if(!roam||!roamRig||!night)return;
-      if(upperFloorView){controls.enabled=true;host.dataset.roamIntro='false';return;}
+      if(upperFloorView){controls.enabled=true;host.dataset.roamIntro='false';delete host.dataset.roamDoor;return;}
       controls.enabled=false;
       const nowMs=performance.now(),dt=roamStamp?Math.min(.05,Math.max(0,(nowMs-roamStamp)/1000)):0;roamStamp=nowMs;roamRig.noteFrame(dt);refreshNavigation();
-      const companions=[...avatars.entries()].flatMap(([id,avatar])=>{const companion=gathering.companions.find(item=>item.id===id);const area=avatar.root.userData.homePresenceArea??avatar.root.userData.homeRegion;if(gathering.scene_type==='home'&&area&&area!=='outdoor')return [];return [{id,name:companion?.name??'',x:avatar.root.position.x,z:avatar.root.position.z,yaw:avatar.root.rotation.y,preferred:companion?.owner_id===gathering.me}];});
-      const frame=roamRig.step(dt,roamKeys,companions,boundsFor('outdoor'),areaObstacles('outdoor',navObstacles));
+      const housed=gathering.scene_type==='home'||canNaturalIndoor();
+      const companions=[...avatars.entries()].flatMap(([id,avatar])=>{const companion=gathering.companions.find(item=>item.id===id);const area=avatar.root.userData.homePresenceArea??avatar.root.userData.homeRegion??'outdoor';if(housed&&area!==roamArea)return [];return [{id,name:companion?.name??'',x:avatar.root.position.x,z:avatar.root.position.z,yaw:avatar.root.rotation.y,preferred:companion?.owner_id===gathering.me}];});
+      const frame=roamRig.step(dt,roamKeys,companions,boundsFor(roamArea),roamObstacles(roamArea),{room:roamArea!=='outdoor'});
       camera.position.set(frame.camera.x,frame.camera.y,frame.camera.z);camera.lookAt(frame.look.x,frame.look.y,frame.look.z);
-      fillLight.color.set('#b7a6e4');fillLight.groundColor.set('#5a4038');fillLight.intensity=1.05;light.color.set('#efe4ff');light.intensity=1.55;light.position.set(7.5,14,-5);renderer.toneMappingExposure=1.28;
+      roamPlayer={x:frame.player.x,z:frame.player.z};
+      let doorway:typeof roamDoorway=null,gap=2.3;
+      for(const way of roamDoorways()){if(way.from!==roamArea)continue;const center=roamDoorCenter(way.door);if(!center)continue;const d=Math.hypot(center.x-frame.player.x,center.z-frame.player.z);if(d<gap){gap=d;doorway={door:way.door,to:way.to,spawn:way.spawn};}}
+      roamDoorway=doorway;host.dataset.roamArea=roamArea;if(doorway)host.dataset.roamDoor=roamArea+'-'+doorway.to;else delete host.dataset.roamDoor;
+      fillLight.color.set('#b7a6e4');fillLight.groundColor.set('#5a4038');fillLight.intensity=roamArea==='outdoor'?1.05:1.35;light.color.set('#efe4ff');light.intensity=1.55;light.position.set(7.5,14,-5);renderer.toneMappingExposure=roamArea==='outdoor'?1.28:1.4;
       night.update(dt,frame.quality);host.dataset.effectTier=frame.quality;host.dataset.roamIntro=String(frame.intro);
       if(frame.near){host.dataset.roamNearId=String(frame.near.id);host.dataset.roamNearName=frame.near.name;}else{delete host.dataset.roamNearId;delete host.dataset.roamNearName;}
     }
@@ -1157,7 +1209,7 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
       }
       for(const p of layoutLivingLabels(visibleLabels,host.clientWidth,host.clientHeight))avatars.get(p.id)!.label.style.transform=`translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-100%)`;
       host.dataset.navigationBlocked=String(navBlocked);host.dataset.navigationCorrected=String(navCorrected);host.dataset.navigationRevision=String(navRevision);navNotice.hidden=navBlocked===0;navNotice.textContent=navBlocked?'散步空间不足，伙伴暂时停下。可调整布置后再试。':'';
-      if(canJourney()){const all=gathering.companions.map(c=>journeys.get(c.id)).filter(f=>f?.active),waiting=all.filter(f=>f?.phase==='wait-door'),blocked=all.filter(f=>f?.phase==='blocked'),trafficWaiting=[...avatars.values()].some(a=>a.root.userData.homeJourney?.waitingForClearance);host.dataset.journeyActive=String(all.length);host.dataset.journeyWaiting=String(waiting.length);if(waiting.length){navNotice.hidden=false;navNotice.textContent=waiting.some(frame=>frame?.waitingFor&&doors[frame.waitingFor].open&&doors[frame.waitingFor].progress>=.999)?'门边的通道暂时被挡住，伙伴正在安全等候。请留出通行空间。':'伙伴在门前等候，门打开后会继续走。';}else if(blocked.length||trafficWaiting){navNotice.hidden=false;navNotice.textContent='前面的空间暂时走不过去，伙伴已停在安全位置。';}}
+      if(canJourney()){const all=gathering.companions.map(c=>journeys.get(c.id)).filter(f=>f?.active),waiting=all.filter(f=>f?.phase==='wait-door'),blocked=all.filter(f=>f?.phase==='blocked'),trafficWaiting=[...avatars.values()].some(a=>a.root.userData.homeJourney?.waitingForClearance);host.dataset.journeyActive=String(all.length);host.dataset.journeyWaiting=String(waiting.length);if(waiting.length){navNotice.hidden=false;navNotice.textContent=waiting.some(frame=>frame?.waitingFor&&doors[frame.waitingFor].open&&doors[frame.waitingFor].progress>=.999)?'门口被物件挡住了，伙伴在门边等着。到「布置与照料」把门前的东西挪开一点，它就能过去。':'伙伴在门前等候，门打开后会继续走。';}else if(blocked.length||trafficWaiting){navNotice.hidden=false;navNotice.textContent='前面的空间暂时走不过去，伙伴已停在安全位置。';}}
       if(selectionMenu&&selectionMenuPlacement==='panel')selectionMenu.hidden=false;
       if(selectionMenu&&selectionMenuPlacement==='anchor'){
         const avatar=menuCharacter===null?undefined:avatars.get(menuCharacter);
@@ -1246,7 +1298,7 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
       const hit=ray.intersectObjects(targets,true).find(h=>{for(let o:T.Object3D|null=h.object;o;o=o.parent)if(!o.visible||o.userData.homeWallGhost===true)return false;return true});
       if(!hit)return;
       if(upperFloorView){for(let o:T.Object3D|null=hit.object;o;o=o.parent){if(o.userData.upperFloorDoor){toggleUpperDoor();return;}if(typeof o.userData.characterId==='number'){select(o.userData.characterId);return;}}return;}
-      for(let o:T.Object3D|null=hit.object;o;o=o.parent){if(canLocalLeisure()&&(canNaturalLeisure()?['tea','bench']:['tea','television','mahjong','bench']).includes(o.userData.homeLeisure)){startLocalLeisure(o.userData.homeLeisure,focused??undefined);return}if(typeof o.userData.homeDoorId==='string'){toggleDoor(o.userData.homeDoorId as HomeWorldDoorId);return}if(typeof o.userData.characterId==='number'){select(o.userData.characterId);return}}
+      for(let o:T.Object3D|null=hit.object;o;o=o.parent){if(canLocalLeisure()&&(canNaturalLeisure()?['tea','bench']:['tea','television','mahjong','bench']).includes(o.userData.homeLeisure)){startLocalLeisure(o.userData.homeLeisure,focused??undefined);return}if(typeof o.userData.homeDoorId==='string'){if(!passRoamDoorway(o.userData.homeDoorId as HomeWorldDoorId))toggleDoor(o.userData.homeDoorId as HomeWorldDoorId);return}if(typeof o.userData.characterId==='number'){select(o.userData.characterId);return}}
     };
     renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',cancel);
     releases.push(()=>{renderer.domElement.removeEventListener('pointerdown',down);renderer.domElement.removeEventListener('pointermove',move);renderer.domElement.removeEventListener('pointerup',up);renderer.domElement.removeEventListener('pointercancel',cancel)});
@@ -1263,7 +1315,7 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
     const lookUp=(e:PointerEvent)=>{if(lookPointer?.id===e.pointerId)lookPointer=null;};
     const roamReset=()=>{lookPointer=null;roamKeys.clear();};
     const roamWheel=(event:WheelEvent)=>{if(!roam||upperFloorView||!roamRig)return;if(touchMedia?.matches&&!event.ctrlKey)return;event.preventDefault();roamRig.zoom(event.deltaY);if(!motion)draw();};
-    const roamDown=(event:KeyboardEvent)=>{if(!roam||upperFloorView)return;const target=event.target as HTMLElement|null;if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.isContentEditable))return;const keyName=event.key.toLowerCase();if(keyName==='-'||keyName==='_'||keyName==='='||keyName==='+'){event.preventDefault();roamRig?.zoom(keyName==='-'||keyName==='_'?120:-120);if(!motion)draw();return;}if(keyName==='w'||keyName==='a'||keyName==='s'||keyName==='d'||keyName.startsWith('arrow')){event.preventDefault();roamKeys.add(keyName);}};
+    const roamDown=(event:KeyboardEvent)=>{if(!roam||upperFloorView)return;const target=event.target as HTMLElement|null;if(target&&(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.isContentEditable))return;const keyName=event.key.toLowerCase();if(keyName==='-'||keyName==='_'||keyName==='='||keyName==='+'){event.preventDefault();roamRig?.zoom(keyName==='-'||keyName==='_'?120:-120);if(!motion)draw();return;}if(keyName==='f'){if(passRoamDoorway())event.preventDefault();return;}if(keyName==='w'||keyName==='a'||keyName==='s'||keyName==='d'||keyName.startsWith('arrow')){event.preventDefault();roamKeys.add(keyName);}};
     const roamUp=(event:KeyboardEvent)=>{roamKeys.delete(event.key.toLowerCase());if(event.key==='Escape')lookPointer=null;};
     renderer.domElement.addEventListener('pointerdown',lookDown);window.addEventListener('pointermove',lookMove);window.addEventListener('pointerup',lookUp);window.addEventListener('pointercancel',lookUp);renderer.domElement.addEventListener('wheel',roamWheel,{passive:false});
     window.addEventListener('keydown',roamDown);window.addEventListener('keyup',roamUp);window.addEventListener('blur',roamReset);
@@ -1342,6 +1394,6 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
       camera.fov=52;camera.updateProjectionMatrix();controls.minDistance=1.5;controls.maxDistance=24;updateControls();draw();return true;
     }
     function setSelectionMenu(value:HTMLElement|null,id:number|null,placement:'anchor'|'panel'='anchor'){if(disposed)return;selectionMenu=value;menuCharacter=id;selectionMenuPlacement=placement;if(value&&placement==='panel'){value.hidden=false;value.style.removeProperty('left');value.style.removeProperty('top');}draw()}
-    update(initial,null);resize();return{setFloorDriver,applyServerFloor,canRequestServerFloor,exportServerFloor:()=>({checkpoint:villaVisit.export(),applied:serverFloorApplied}),requestFloorActivity,getFloorLives:()=>villaVisit.snapshots(),requestFloorVisit,getFloorVisit:(id?:number)=>villaVisit.snapshot(id),update,updateSharedMahjong,setMotion,setReplay,setBubbleReceipts,setHouseView,setUpperFloorView,setUpperDoorOpen,toggleUpperDoor,setDoorOpen:(id:HomeWorldDoorId,open:boolean)=>setDoorOpen(id,open),toggleDoor,toggleLocalLeisure,setLifeAudio,startLocalLeisure,stopLocalLeisure,getLocalLeisure:()=>leisure.getSnapshot(),getLeisureSeats:()=>{if(!disposed)refreshLeisure(true);return leisureSeatList.map(s=>({...s}));},getLocalMahjong:()=>mahjongGame.getSnapshot(),restartLocalMahjong(){if(disposed||!canPlayMahjong())return false;activityEffects?.restore();mahjongGameView.reset();mahjongGame.reset();silenceLifeAudio();draw();return true;},focusLocalLeisure,setSelectionMenu,rotate,zoom,reset,setRoamQuality(mode:'auto'|'full'|'reduced'){roamRig?.setQuality(mode);if(!disposed)draw();},skipRoamIntro(){roamRig?.skipIntro();if(!disposed)draw();},zoomRoam(delta:number){roamRig?.zoom(delta);if(!disposed)draw();},setRoamKey(key:string,down:boolean){const name=key.toLowerCase();if(down)roamKeys.add(name);else roamKeys.delete(name);},dispose(){selectionMenu=null;cleanup()}};
+    update(initial,null);resize();return{setFloorDriver,applyServerFloor,canRequestServerFloor,exportServerFloor:()=>({checkpoint:villaVisit.export(),applied:serverFloorApplied}),requestFloorActivity,getFloorLives:()=>villaVisit.snapshots(),requestFloorVisit,getFloorVisit:(id?:number)=>villaVisit.snapshot(id),update,updateSharedMahjong,setMotion,setReplay,setBubbleReceipts,setHouseView,setUpperFloorView,setUpperDoorOpen,toggleUpperDoor,setDoorOpen:(id:HomeWorldDoorId,open:boolean)=>setDoorOpen(id,open),toggleDoor,toggleLocalLeisure,setLifeAudio,startLocalLeisure,stopLocalLeisure,getLocalLeisure:()=>leisure.getSnapshot(),getLeisureSeats:()=>{if(!disposed)refreshLeisure(true);return leisureSeatList.map(s=>({...s}));},getLocalMahjong:()=>mahjongGame.getSnapshot(),restartLocalMahjong(){if(disposed||!canPlayMahjong())return false;activityEffects?.restore();mahjongGameView.reset();mahjongGame.reset();silenceLifeAudio();draw();return true;},focusLocalLeisure,setSelectionMenu,rotate,zoom,reset,setRoamQuality(mode:'auto'|'full'|'reduced'){roamRig?.setQuality(mode);if(!disposed)draw();},skipRoamIntro(){roamRig?.skipIntro();if(!disposed)draw();},passRoamDoor:()=>passRoamDoorway(),zoomRoam(delta:number){roamRig?.zoom(delta);if(!disposed)draw();},setRoamKey(key:string,down:boolean){const name=key.toLowerCase();if(down)roamKeys.add(name);else roamKeys.delete(name);},dispose(){selectionMenu=null;cleanup()}};
   }catch(error){cleanup();throw error}
 }
