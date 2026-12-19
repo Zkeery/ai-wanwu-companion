@@ -1,4 +1,5 @@
 'use client';
+import MahjongTile from './mahjong-tile';
 import { useState } from 'react';
 import type { Gathering } from '@/lib/gatherings';
 import type { useSharedMahjong } from '@/lib/use-shared-mahjong';
@@ -24,7 +25,7 @@ export default function SharedMahjongPanel({ gathering, state, suspended = false
             <p>已出：{player.discards.map(tile => tile.face).join('、') || '暂无'}</p><p>副露：{player.melds.map(meld => meld.concealed ? `暗杠（${meld.tile_count} 张牌背）` : `${meld.kind === 'kong' ? '杠' : '碰'} ${meld.tiles.map(tile => tile.face).join(' ')}`).join('；') || '暂无'}</p></article>)}
         </div>
         {game.own_hands.length > 0 && <div className="hub-own-mahjong-hands"><button className="button ghost" aria-expanded={handsOpen} onClick={() => setHandsOpen(value => !value)}>{handsOpen ? '收起我的手牌' : '查看我的手牌'}</button>
-          {handsOpen && game.own_hands.map(hand => <div key={hand.character_id} aria-label={`${name(hand.character_id)}的本人手牌`}><strong>{name(hand.character_id)}</strong><p>{hand.tiles.map(tile => <span key={tile.id} style={{ display: 'inline-block', margin: 3, padding: '5px 8px', border: '1px solid #d8c9b8', borderRadius: 4 }}>{tile.face}</span>)}</p></div>)}</div>}
+          {handsOpen && game.own_hands.map(hand => <div key={hand.character_id} aria-label={`${name(hand.character_id)}的本人手牌`}><strong>{name(hand.character_id)}</strong><p>{hand.tiles.map(tile => <span key={tile.id} style={{ display: 'inline-block', margin: 3, width: 36, boxShadow: '0 3px #baab91', background: '#fffbee', padding: 2, border: '1px solid #d8c9b8', borderRadius: 4 }}><MahjongTile face={tile.face}/></span>)}</p></div>)}</div>}
         {game.status !== 'playing' && <button className="button" disabled={disabled || !snapshot.can_new_round} onClick={() => void state.newRound()}>明确开始下一局</button>}
         <small>刷新会接着读取这一局；不会自动开局，也不会自动连开下一局。</small>
       </>}

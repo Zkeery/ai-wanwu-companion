@@ -1,3 +1,4 @@
+import {sitAt} from '@/lib/biped-motion';
 import * as T from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 import { clearToken, setToken } from '@/lib/auth';
@@ -162,5 +163,65 @@ it('builds a rig on first appearance without a pack, then releases it on redraw 
   expect(revoke).toHaveBeenCalledTimes(2);
   clearToken();
   expect(scene.children).toHaveLength(0);
+  figures.dispose();
+});
+
+it('keeps a seated perfume partner opaque from over the table and restores walking fade',()=>{
+  const {figures,scene}=create();
+  figures.sync([{id:12,name:'香水瓶',image_path:null,biped:{
+    version:1,form:'bottle',material:'gloss',shape:'box',pattern:'plain',variant:45,
+    body:'#f7aabb',accent:'#b9c5ca',art:{core:'#efc4c3',cheek:'#f9ccad',limb:'#b57575',
+      crown:'#aaa9a8',family:'cub',head:82,width:121,eyes:88,iris:'#704438'}
+  }}],barriers);
+  const model=scene.getObjectByName('garden-biped')!;
+  const finishes:T.Material[]=[];
+  model.traverse(part=>{if(part instanceof T.Mesh)finishes.push(...[part.material].flat());});
+  expect(finishes.length).toBeGreaterThan(0);
+  const seat={x:.81,z:0};
+  const steps=[{...seat,seat,id:12,frame:sitAt(-Math.PI/2,1)}];
+  function show(atTable:boolean,x=0){
+    figures.update({x,z:.32,atTable},.04,true,false,1,[],undefined,1,undefined,undefined,steps);
+  }
+  show(false);
+  expect(finishes.some(m=>m.opacity<1)).toBe(true);
+  for(const x of [0,.78]){
+    show(true,x);
+    expect(model.visible).toBe(true);
+    expect(finishes.every(m=>m.opacity===1 && !m.transparent)).toBe(true);
+  }
+  show(false);
+  expect(finishes.some(m=>m.opacity<1)).toBe(true);
+  show(false,.78);
+  expect(model.visible).toBe(false);
+  const palm=model.getObjectByName('palm.L')!;
+  const handAt=(amount:number)=>{
+    // Hold the gaze integrator fixed while comparing skeletal poses.
+    figures.update({x:0,z:.32,atTable:true,tableTime:1},0,true,false,1,[],undefined,1,undefined,undefined,
+      steps,{id:12,amount,handling:true});
+    return palm.getWorldPosition(new T.Vector3());
+  };
+  const rest=handAt(0),raised=handAt(1);
+  expect(rest.x).toBeGreaterThan(.75);
+  expect(raised.x).toBeLessThan(.59);
+  expect(raised.y).toBeGreaterThan(.46);
+  expect(handAt(1).distanceTo(raised)).toBeLessThan(.001);
+  expect(handAt(0).distanceTo(rest)).toBeLessThan(.001);
+  // No release mid-lift, no change of foot placement or accumulated offset.
+  const ankle=model.getObjectByName('ankle.L')!;
+  const planted=ankle.getWorldPosition(new T.Vector3());
+  for(const hand of [-1,1]){
+    for(const [x,y] of [[.51,.462],[.37,.55],[.234,.446],[.302,.48],[.51,.462]]){
+      const target=new T.Vector3(x,y,-hand*.11),forward=new T.Vector3(-1,0,0);
+      const bind=vi.fn((bone:T.Object3D,local:T.Vector3)=>{
+        expect(bone.name).toBe(hand<0?'wrist.L':'wrist.R');
+        expect(bone.localToWorld(local).distanceTo(target)).toBeLessThan(.00001);
+      });
+      figures.update({x:0,z:.32,atTable:true,tableTime:1},0,true,false,1,[],undefined,1,undefined,undefined,
+        steps,{id:12,amount:1,handling:true,grip:{target,forward,hand,closed:1,weight:1,bind}});
+      expect(bind).toHaveBeenCalledOnce();
+      expect(ankle.getWorldPosition(new T.Vector3()).distanceTo(planted)).toBeLessThan(.001);
+    }
+  }
+  expect(handAt(0).distanceTo(rest)).toBeLessThan(.001);
   figures.dispose();
 });

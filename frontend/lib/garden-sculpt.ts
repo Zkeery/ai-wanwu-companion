@@ -1,3 +1,4 @@
+import {holdTile} from './mahjong-grip';
 import * as T from 'three';
 import type { Walker } from './garden-walk';
 
@@ -148,15 +149,18 @@ export function sculptWalker(id:Walker) {
     for(const toe of [-1,0,1]) oval(paw,cream,toe*.038,-.017,.086,.032,.036,.043);
     legs.push({hip,knee,paw,side,end});
   }
-  function pose(phase:number,amount:number,sit=0) {
+  function pose(phase:number,amount:number,sit=0,gesture?:import('./garden-actors').TableGesture) {
     const t=phase*2*Math.PI;
     const tilt=(cat?.68:.57)*sit;
     // Keep the front paws down. Drop the haunches, lift the chest and
     // counter-rotate the head and the pot as the spine tips back.
+    body.position.x=0;
     body.position.y=.435-(cat?.067:.087)*sit+amount*.015*Math.sin(2*t);
     body.position.z=-.038*sit;
     body.rotation.x=-tilt;
     head.rotation.x=tilt+.17*sit+amount*.042*Math.sin(2*t-.4);
+    head.rotation.y=gesture?.turn??0;
+    head.rotation.x+=gesture?.nod??0;
     pot.rotation.x=(cat?-.18:-.48)+tilt*.85;
     tail.rotation.y=amount*.28*Math.sin(t-.65)+(cat?-1.26:-.94)*sit;
     tail.rotation.x=tilt+.05*sit;
@@ -166,12 +170,21 @@ export function sculptWalker(id:Walker) {
       const back=end<0;
       hip.position.x=side*(.15+(back?.081:-.012)*sit);
       hip.position.z=end*.237+(back?.036:-.022)*sit;
+      hip.rotation.set(0,0,0);knee.rotation.set(0,0,0);paw.rotation.set(0,0,0);
       hip.rotation.x=.51*Math.cos(a)*amount+.27*lift+(back?-1.58:.08)*sit;
       knee.rotation.x=-.58*lift+(back?2.94:-.08)*sit;
       paw.rotation.x=-(hip.rotation.x+knee.rotation.x);
       // Keep the support paws planted while the other diagonal pair swings.
       hip.position.y=.063+.139*Math.cos(hip.rotation.x)+.165*Math.cos(paw.rotation.x)
         +.014*end*Math.sin(hip.rotation.x)-.013*Math.sin(paw.rotation.x)+.074*lift;
+      if(gesture?.reach && !back && side===-(gesture.grip?.hand??1)){
+        const lift=T.MathUtils.smoothstep(gesture.reach,0,.62);
+        const across=T.MathUtils.smoothstep(gesture.reach,.62,1);
+        hip.rotation.x-=.15*lift+2.30*across;
+        knee.rotation.x-=2.72*lift-3.08*across;
+        paw.rotation.x=-(hip.rotation.x+knee.rotation.x);
+        if(gesture.grip)holdTile(gesture.grip,{upper:hip,lower:knee,tip:paw,chest:body,detached:true},'paw');
+      }
     }
   }
   const mouth=oval(head,umber,0,-.114,.306,.032,.009,.007);

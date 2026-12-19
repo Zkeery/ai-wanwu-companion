@@ -1,5 +1,7 @@
 'use client';
 import {useEffect,useMemo,useRef,useState} from 'react';
+import {useMahjongVoices} from './use-mahjong-voices';
+import {mahjongVoice,settlementCue} from '@/lib/mahjong-voice';
 import {getToken} from '@/lib/auth';
 import {gatherings,type Gathering} from '@/lib/gatherings';
 import {useSharedMahjong} from '@/lib/use-shared-mahjong';
@@ -17,6 +19,8 @@ function ProjectionView({relay,group,snapshot,people,quiet,blocked}:Projection &
   const [silent,mute]=useState(false);
   const seatKey=game.players.slice().sort((a,b)=>a.seat_id.localeCompare(b.seat_id)).map(p=>p.character_id).join(',');
   const seats=useMemo(()=>seatKey.split(',').map(Number),[seatKey]);
+  const owned=group.companions.filter(p=>p.owner_id===group.me).map(p=>p.id).sort((a,b)=>a-b).join(',');
+  const voiceFor=useMahjongVoices(seats,owned);
   const known=people.map(p=>p.id).join(',');
   const labels=useMemo(()=>new Map(seats.flatMap(id=>{
     if(known.split(',').includes(String(id)))return [];
@@ -28,20 +32,40 @@ function ProjectionView({relay,group,snapshot,people,quiet,blocked}:Projection &
   useEffect(()=>()=>relay?.(),[relay]);
   const event=game.last_event;
   const last=useRef(event?.seq??0);
+  const previousStatus=useRef(game.status);
+  const speaker=useRef<ReturnType<typeof mahjongVoice>|null>(null);
+  const [failed,setFailed]=useState(false);
+  useEffect(()=>{
+    if(silent || quiet)return;
+    const sound=mahjongVoice(()=>{},()=>setFailed(true));
+    speaker.current=sound;
+    const hide=()=>{if(document.hidden)sound.stop();};
+    document.addEventListener('visibilitychange',hide);
+    return ()=>{
+      document.removeEventListener('visibilitychange',hide);
+      speaker.current=null;sound.stop();
+    };
+  },[silent,quiet]);
   useEffect(()=>{
     if(!event || last.current>=event.seq)return;
     last.current=event.seq;
-    if(silent||quiet||document.hidden)return;
+    if(silent||quiet||document.hidden||event.kind==='exhausted')return;
     const clip=publicCall({id:event.seq,actorId:event.character_id,kind:event.kind,tile:event.tile?.face??null,
       text:event.text,afterKong:event.after_kong,robbedKong:event.robbed_kong});
     if(!clip)return;
-    const audio=new Audio(withBasePath('/local-voices/mahjong-'+clip+'.wav'));
-    void audio.play().catch(()=>{});
-    return ()=>audio.pause();
-  },[event,silent,quiet]);
+    const id=event.character_id;
+    speaker.current?.say({label:'牌桌',speaker:id,voice:voiceFor(id),text:event.text,clip});
+  },[event,silent,quiet,voiceFor]);
+  useEffect(()=>{
+    const ended=previousStatus.current==='playing' && game.status==='ended';
+    previousStatus.current=game.status;
+    if(!ended||silent||quiet||document.hidden)return;
+    speaker.current?.say(settlementCue(game.settlement?.reason??(event?.kind==='exhausted'?'wall-exhausted':'won')));
+  },[game.status,game.settlement,event,silent,quiet]);
   return <div className={styles.row}>
+    {failed && !silent && !quiet && <span role="alert">当前无法报牌，请检查浏览器声音权限。</span>}
     {blocked?<p>桌边暂时无法通行，请在下方查看同步牌面。</p>:<p>同步共同牌局。没有本院模型的伙伴以座位名牌显示。</p>}
-    <button type="button" disabled={quiet} onClick={()=>mute(!silent)}>{quiet?'通话中，暂停报牌':silent?'开启报牌':'关闭报牌'}</button>
+    <button type="button" disabled={quiet} onClick={()=>{setFailed(false);mute(!silent);}}>{quiet?'通话中，暂停报牌':silent?'开启报牌':'关闭报牌'}</button>
   </div>;
 }
 

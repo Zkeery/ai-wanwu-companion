@@ -1,3 +1,4 @@
+import {drawFace} from './mahjong-art';
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {HomeMahjongGameSnapshot} from './living-home-mahjong-game';
@@ -5,11 +6,11 @@ import type {PublicSharedMahjongSnapshot} from './shared-mahjong';
 
 const NUMERALS=['一','二','三','四','五','六','七','八','九'];
 const FACES=[...NUMERALS.flatMap(n=>[n+'万',n+'筒',n+'条']),'东风','南风','西风','北风','红中','发财','白板'];
-const CELL=84,COLS=6,SIZE=CELL*COLS,FACE_INDEX=new Map(FACES.map((text,index)=>[text,index]));
+const CELL=168,COLS=6,SIZE=CELL*COLS,FACE_INDEX=new Map(FACES.map((text,index)=>[text,index]));
 type Tile={text:string|null;actorId:number;seatId:string;role:'hand'|'meld'|'discard';x:number;z:number;yaw:number;width:number;depth:number;height:number;standing:boolean;faceVisible:boolean;hidden:'hand'|'meld'|null};
 type ViewInput={tiles:Tile[];wall:number;signature:string;logicalTiles:number;totalTiles:number;rules:'basic'|'sichuan';wonActorIds:number[];pendingDiscard:boolean;heldDraw:boolean;faceCount:number;hiddenHandCount:number;hiddenMeldCount:number;standingCount:number;faceDownHandCount:number};
 
-function inputOf(snapshot:HomeMahjongGameSnapshot,privateHands=false):ViewInput|null {
+function inputOf(snapshot:HomeMahjongGameSnapshot,privateHands=false,ownSeat?:'mahjong-0',pickedIndex?:number):ViewInput|null {
   if(!snapshot)return null;
   const rules=snapshot.rules??'basic',totalTiles=snapshot.totalTiles??(rules==='sichuan'?108:136);
   if(!['basic','sichuan'].includes(rules)||totalTiles!==(rules==='sichuan'?108:136)||!['playing','won','exhausted'].includes(snapshot.status)||snapshot.players.length!==4||!Number.isInteger(snapshot.wallRemaining)||snapshot.wallRemaining<0||snapshot.wallRemaining>totalTiles)return null;
@@ -25,9 +26,18 @@ function inputOf(snapshot:HomeMahjongGameSnapshot,privateHands=false):ViewInput|
     usedSeats.add(seat);usedActors.add(player.actorId);
     const turn=-seat*Math.PI/2,c=Math.cos(turn),s=Math.sin(turn);
     function add(text:string,role:Tile['role'],x:number,z:number,width:number,depth:number,hidden:Tile['hidden']=null,standing=hidden==='hand'){if(!validFace(text))return false;tiles.push({text,actorId:player.actorId,seatId:player.seatId,role,x:x*c+z*s,z:-x*s+z*c,yaw:Math.PI+turn,width,depth:standing?.018:depth,height:standing?.064:.022,standing,faceVisible:hidden===null,hidden});return true;}
-    const revealHand=!privateHands && (rules==='sichuan'?sichuanEnded:wonActorIds.includes(player.actorId)),standHand=!revealHand&&!(rules==='sichuan'&&player.won===true);
-    const held=snapshot.phase==='hold'&&event?.kind==='draw'&&event.actorId===player.actorId?player.hand.lastIndexOf(event.tile??''):-1;
-    for(let i=0;i<player.hand.length;i++){if(!validFace(player.hand[i]))return null;if(i===held){heldDraw=true;continue;}if(!add(player.hand[i],'hand',(i-(player.hand.length-1)/2)*.044,-.51,.041,.058,revealHand?null:'hand',standHand))return null;}
+    const revealHand=player.seatId===ownSeat || !privateHands && (rules==='sichuan'?sichuanEnded:wonActorIds.includes(player.actorId)),standHand=!revealHand&&!(rules==='sichuan'&&player.won===true);
+    const held=(!privateHands || snapshot.phaseProgress<1) && snapshot.phase==='hold'&&event?.kind==='draw'&&event.actorId===player.actorId?(pickedIndex??player.hand.lastIndexOf(event.tile??'')):-1;
+    // Leave the original slot open until the picked tile lands. Otherwise the
+    // hand closes around the next tile as soon as the engine records a discard.
+    const gap=pending && event.actorId===player.actorId ? pickedIndex : undefined;
+    for(let i=0;i<player.hand.length;i++){
+      if(!validFace(player.hand[i]))return null;
+      if(i===held){heldDraw=true;continue;}
+      const slot=i+Number(gap!==undefined && i>=gap);
+      const center=(player.hand.length-1+Number(gap!==undefined))/2;
+      if(!add(player.hand[i],'hand',(slot-center)*(ownSeat===player.seatId?-.044:.044),-.51,.041,.058,revealHand?null:'hand',standHand))return null;
+    }
     const melds=player.melds.flatMap(meld=>meld.tiles);
     if(player.melds.length>4||player.melds.some(meld=>{
       if(rules==='sichuan'&&meld.kind==='chow')return true;
@@ -44,12 +54,12 @@ function inputOf(snapshot:HomeMahjongGameSnapshot,privateHands=false):ViewInput|
   pendingDiscards.forEach((card,index)=>tiles.push({...card,role:'discard',x:((index%14)-6.5)*.036,z:(Math.floor(index/14)-(rows-1)/2)*.051,yaw:0,width:.033,depth:.046,height:.022,standing:false,faceVisible:true,hidden:null}));
   const logicalTiles=logicalVisible+snapshot.wallRemaining;
   if(logicalTiles>totalTiles)return null;
-  return{tiles,wall:snapshot.wallRemaining,logicalTiles,totalTiles,rules,wonActorIds,pendingDiscard,heldDraw,faceCount:tiles.filter(tile=>tile.faceVisible).length,hiddenHandCount:tiles.filter(tile=>tile.hidden==='hand').length,hiddenMeldCount:tiles.filter(tile=>tile.hidden==='meld').length,standingCount:tiles.filter(tile=>tile.standing).length,faceDownHandCount:tiles.filter(tile=>tile.hidden==='hand'&&!tile.standing).length,signature:JSON.stringify([snapshot.revision,snapshot.status,rules,totalTiles,snapshot.wallRemaining,snapshot.players,pendingDiscard||heldDraw?event:null,snapshot.phase==='hold'&&heldDraw,winner])};
+  return{tiles,wall:snapshot.wallRemaining,logicalTiles,totalTiles,rules,wonActorIds,pendingDiscard,heldDraw,faceCount:tiles.filter(tile=>tile.faceVisible).length,hiddenHandCount:tiles.filter(tile=>tile.hidden==='hand').length,hiddenMeldCount:tiles.filter(tile=>tile.hidden==='meld').length,standingCount:tiles.filter(tile=>tile.standing).length,faceDownHandCount:tiles.filter(tile=>tile.hidden==='hand'&&!tile.standing).length,signature:JSON.stringify([privateHands,ownSeat,pickedIndex,snapshot.revision,snapshot.status,rules,totalTiles,snapshot.wallRemaining,snapshot.players,pendingDiscard||heldDraw?event:null,snapshot.phase==='hold'&&heldDraw,winner])};
 }
 
 /** A shared table receives counts and public faces only. Hidden cards do not
  * have a face value in this renderer, including after the round ends. */
-function publicInputOf(snapshot:PublicSharedMahjongSnapshot,phaseProgress=1):ViewInput|null {
+function publicInputOf(snapshot:PublicSharedMahjongSnapshot,phaseProgress=1,landed=false,pickedIndex?:number):ViewInput|null {
   const game=snapshot?.game;
   if(!game||'own_hands' in game||game.players.length!==4||game.rules_version!=='sichuan-blood-battle-v1')return null;
   const tiles:Tile[]=[],actors=new Set<number>(),seats=new Set<number>();let logical=game.wall_remaining,heldDraw=false,pendingDiscard=false;
@@ -63,10 +73,15 @@ function publicInputOf(snapshot:PublicSharedMahjongSnapshot,phaseProgress=1):Vie
       if(text!==null&&!/^[一二三四五六七八九][万筒条]$/.test(text))return false;
       tiles.push({text,actorId:player.character_id,seatId:player.seat_id,role,x:x*c+z*s,z:-x*s+z*c,yaw:Math.PI+turn,width,depth:hidden==='hand'?.018:depth,height:hidden==='hand'?.064:.022,standing:hidden==='hand',faceVisible:text!==null&&hidden===null,hidden});return true;
     }
-    const held=game.phase==='hold'&&game.last_event?.kind==='draw'&&game.last_event.character_id===player.character_id&&player.hand_count>0;
+    const held=!landed && game.phase==='hold'&&game.last_event?.kind==='draw'&&game.last_event.character_id===player.character_id&&player.hand_count>0;
     if(held)heldDraw=true;
     const handOnTable=player.hand_count-Number(held);
-    for(let i=0;i<handOnTable;i++)add(null,'hand',(i-(handOnTable-1)/2)*.044,-.51,.041,.058,'hand');
+    const gap=held || (game.phase==='discard' && phaseProgress<.6 && game.last_event?.character_id===player.character_id)
+      ?pickedIndex:undefined;
+    for(let i=0;i<handOnTable;i++){
+      const slot=i+Number(gap!==undefined && i>=gap);
+      add(null,'hand',(slot-(handOnTable-1+Number(gap!==undefined))/2)*.044,-.51,.041,.058,'hand');
+    }
     if(player.melds.length>4)return null;
     const meldCount=player.melds.reduce((sum,m)=>sum+m.tile_count,0);let at=0;
     for(const meld of player.melds){
@@ -82,19 +97,17 @@ function publicInputOf(snapshot:PublicSharedMahjongSnapshot,phaseProgress=1):Vie
   const rows=Math.ceil(discards.length/14);
   for(let i=0;i<discards.length;i++){const d=discards[i];if(!/^[一二三四五六七八九][万筒条]$/.test(d.face))return null;tiles.push({text:d.face,actorId:d.actorId,seatId:d.seatId,role:'discard',x:((i%14)-6.5)*.036,z:(Math.floor(i/14)-(rows-1)/2)*.051,yaw:0,width:.033,depth:.046,height:.022,standing:false,faceVisible:true,hidden:null});}
   if(logical>108)return null;
-  return{tiles,wall:game.wall_remaining,logicalTiles:logical,totalTiles:108,rules:'sichuan',wonActorIds:game.players.filter(p=>p.won).map(p=>p.character_id),pendingDiscard,heldDraw,faceCount:tiles.filter(t=>t.faceVisible).length,hiddenHandCount:tiles.filter(t=>t.hidden==='hand').length,hiddenMeldCount:tiles.filter(t=>t.hidden==='meld').length,standingCount:tiles.filter(t=>t.standing).length,faceDownHandCount:0,signature:JSON.stringify([game.game_id,game.revision,game.status,game.players,game.wall_remaining,pendingDiscard,heldDraw])};
+  return{tiles,wall:game.wall_remaining,logicalTiles:logical,totalTiles:108,rules:'sichuan',wonActorIds:game.players.filter(p=>p.won).map(p=>p.character_id),pendingDiscard,heldDraw,faceCount:tiles.filter(t=>t.faceVisible).length,hiddenHandCount:tiles.filter(t=>t.hidden==='hand').length,hiddenMeldCount:tiles.filter(t=>t.hidden==='meld').length,standingCount:tiles.filter(t=>t.standing).length,faceDownHandCount:0,signature:JSON.stringify([pickedIndex,game.game_id,game.revision,game.status,game.players,game.wall_remaining,pendingDiscard,heldDraw])};
 }
 
 function atlas():THREE.CanvasTexture|null {
   try{
     if(typeof document==='undefined')return null;const canvas=document.createElement('canvas');canvas.width=canvas.height=SIZE;const ctx=canvas.getContext('2d');if(!ctx)return null;
-    ctx.fillStyle='#f0eee3';ctx.fillRect(0,0,SIZE,SIZE);ctx.textAlign='center';ctx.textBaseline='middle';
-    FACES.forEach((text,index)=>{const x=(index%COLS)*CELL,y=Math.floor(index/COLS)*CELL;ctx.strokeStyle='#c8c4b7';ctx.lineWidth=2;ctx.strokeRect(x+2,y+2,CELL-4,CELL-4);const suit=text.at(-1);ctx.fillStyle=suit==='万'||text==='红中'?'#9a403b':suit==='条'||text==='发财'?'#426149':'#354c60';ctx.font='600 31px "PingFang SC", "Microsoft YaHei", sans-serif';
-      if(text==='白板'){ctx.strokeStyle='#506986';ctx.lineWidth=3;ctx.strokeRect(x+19,y+12,46,60);}
-      else if(text==='红中'||text==='发财'){ctx.font='600 47px "PingFang SC", "Microsoft YaHei", sans-serif';ctx.fillText(text==='红中'?'中':'發',x+42,y+44);}
-      else{ctx.fillText(text[0],x+42,y+25);ctx.font='600 28px "PingFang SC", "Microsoft YaHei", sans-serif';ctx.fillText(suit==='万'?'萬':suit!,x+42,y+60);}
+    FACES.forEach((text,i)=>{
+      ctx.setTransform(CELL/256,0,0,CELL/384,(i%COLS)*CELL,Math.floor(i/COLS)*CELL);
+      drawFace(ctx,text);
     });
-    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.generateMipmaps=false;texture.minFilter=THREE.LinearFilter;texture.magFilter=THREE.LinearFilter;texture.userData.mahjongGameAtlas=true;return texture;
+    const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.anisotropy=4;texture.minFilter=THREE.LinearMipmapLinearFilter;texture.magFilter=THREE.LinearFilter;texture.userData.mahjongGameAtlas=true;return texture;
   }catch{return null;}
 }
 
@@ -106,7 +119,7 @@ function geometry(input:ViewInput,physicalWall=false){
       const body=new THREE.BoxGeometry(tile.width,tile.height,tile.depth);body.rotateY(tile.yaw);body.translate(tile.x,.804+tile.height/2,tile.z);colorize(body,tile.hidden?'#657e6d':'#e9e6d8');bodies.push(body);
       // Private cards have no textured face at all, even when the camera rotates behind them.
       if(!tile.faceVisible)continue;
-      const face=new THREE.PlaneGeometry(tile.width*.94,tile.depth*.94);face.rotateX(-Math.PI/2);face.rotateY(tile.yaw);face.translate(tile.x,.804+tile.height+.0007,tile.z);
+      const face=new THREE.PlaneGeometry(tile.width*.94,tile.depth*.94);face.rotateX(-Math.PI/2);face.rotateY(physicalWall && tile.role==='discard'?Math.PI:tile.yaw);face.translate(tile.x,.804+tile.height+.0007,tile.z);
       const index=FACE_INDEX.get(tile.text!)!,u=(index%COLS)/COLS,v=Math.floor(index/COLS)/COLS,uv=face.getAttribute('uv'),margin=3/SIZE;
       for(let i=0;i<uv.count;i++)uv.setXY(i,u+margin+uv.getX(i)*(1/COLS-2*margin),1-v-1/COLS+margin+uv.getY(i)*(1/COLS-2*margin));faces.push(face);
     }
@@ -138,7 +151,15 @@ export function createHomeMahjongGameView(scene:THREE.Scene){
     }else{body!.geometry.dispose();face!.geometry.dispose();body!.geometry=shapes.body;face!.geometry=shapes.face;}
     signature=input.signature;group.userData.snapshot={revision:snapshot.revision,status:snapshot.status,rules:input.rules,totalTiles:input.totalTiles,wonActorIds:[...input.wonActorIds],turnActorId:snapshot.turnActorId,phase:snapshot.phase,phaseProgress:snapshot.phaseProgress,wallRemaining:input.wall,logicalTileCount:input.logicalTiles,renderedTileCount:input.tiles.length,faceCount:input.faceCount,hiddenHandCount:input.hiddenHandCount,hiddenMeldCount:input.hiddenMeldCount,standingCount:input.standingCount,faceDownHandCount:input.faceDownHandCount,pendingDiscard:input.pendingDiscard,heldDraw:input.heldDraw,proxyExcludedCount:Number(input.pendingDiscard)+Number(input.heldDraw),tiles:input.tiles.map(({text,...tile})=>({...tile,text:tile.faceVisible?text:null}))};
   }
-  function update(world:THREE.Object3D|null,snapshot:HomeMahjongGameSnapshot,privateHands=false){render(world,world?inputOf(snapshot,privateHands):null,snapshot);}
-  function updatePublic(world:THREE.Object3D|null,snapshot:PublicSharedMahjongSnapshot|null,progress=1){const game=snapshot?.game;if(!game){reset();return;}const phaseProgress=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:1));render(world,publicInputOf(snapshot!,phaseProgress),{revision:game.revision,status:game.status,phase:game.phase,phaseProgress,turnActorId:game.turn_character_id});}
-  return{update,updatePublic,reset,dispose(){if(disposed)return;reset();disposed=true;}};
+  function update(world:THREE.Object3D|null,snapshot:HomeMahjongGameSnapshot,privateHands=false,ownSeat?:'mahjong-0',pickedIndex?:number){render(world,world?inputOf(snapshot,privateHands,ownSeat,pickedIndex):null,snapshot);}
+  function updatePublic(world:THREE.Object3D|null,snapshot:PublicSharedMahjongSnapshot|null,progress=1,pickedIndex?:number){const game=snapshot?.game;if(!game){reset();return;}const phaseProgress=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:1));render(world,publicInputOf(snapshot!,phaseProgress,phaseProgress===1 && !!world?.getObjectByName('home-mahjong-table')?.userData.physicalWall,pickedIndex),{revision:game.revision,status:game.status,phase:game.phase,phaseProgress,turnActorId:game.turn_character_id});}
+  function faceAt(ray:THREE.Raycaster):string|undefined{
+    if(!face || !group)return;
+    const hit=ray.intersectObject(face,false)[0];
+    if(hit?.faceIndex==null)return;
+    // Each visible face contributes two triangles. Concealed backs have none.
+    const visible:Tile[]=group.userData.snapshot.tiles.filter((tile:Tile)=>tile.faceVisible);
+    return visible[Math.floor(hit.faceIndex/2)]?.text??undefined;
+  }
+  return{update,updatePublic,faceAt,reset,dispose(){if(disposed)return;reset();disposed=true;}};
 }

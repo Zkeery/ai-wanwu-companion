@@ -5,7 +5,8 @@ import { sculptWalker } from './garden-sculpt';
 import type { Walker } from './garden-walk';
 
 type Voice={open:number;width:number};
-type Model={speak?:(voice?:Voice)=>void;root:T.Group;pose:(phase:number,amount:number,sit:number)=>void;stop?:()=>void};
+export type TableGesture={grip?:import('./mahjong-grip').TableGrip;turn:number;nod:number;reach:number};
+type Model={speak?:(voice?:Voice)=>void;root:T.Group;pose:(phase:number,amount:number,sit:number,gesture?:TableGesture)=>void;stop?:()=>void};
 
 function prepare(id:Walker,model:Model) {
   const materials=new Set<T.Material>(),textures=new Set<T.Texture>();
@@ -78,14 +79,20 @@ async function frozenXiaoq(signal:AbortSignal) {
   steps.setEffectiveWeight(0);
   mixer.setTime(0);
   const seat=xiaoqSeat(scene);
-  let held=false;
-  return prepare('xiaoq',{root,pose(phase,amount,sit) {
-    if(held && sit===1)return;
+  let held=false,previousReach=0;
+  return prepare('xiaoq',{root,pose(phase,amount,sit,gesture) {
+    const reach=gesture?.reach??0;
+    if(held && sit===1 && previousReach===reach && !reach){
+      seat.look(gesture?.turn??0,gesture?.nod??0);
+      return;
+    }
+    previousReach=reach;
     held=sit===1;
     seat.reset();
     steps.setEffectiveWeight(amount);stand.setEffectiveWeight(1-amount);
     mixer.setTime(sit?0:phase*walk.duration);
-    seat.lowerBody(sit);
+    seat.lowerBody(sit,reach,gesture?.grip);
+    if(sit===1)seat.look(gesture?.turn??0,gesture?.nod??0);
   },stop(){mixer.stopAllAction();mixer.uncacheRoot(scene);}});
 }
 
@@ -103,7 +110,7 @@ export function gardenActor(id:Walker) {
       model.dispose();model=next;root.add(next.root);
     }).catch(()=>{}); // Keep the articulated local model on missing/invalid GLB.
   }
-  function update(dt:number,still:boolean,opacity:number,sit=0,voice?:Voice) {
+  function update(dt:number,still:boolean,opacity:number,sit=0,voice?:Voice,tableTime?:number,reach=0,grip?:TableGesture['grip']) {
     seated=sit;
     const {x,z}=root.position,step=Math.hypot(x-lastX,z-lastZ);
     lastX=x;lastZ=z;
@@ -111,7 +118,12 @@ export function gardenActor(id:Walker) {
     if(moving) phase=(phase+step/(id==='xiaoq' ? .7 : .62))%1;
     amount=still?0:T.MathUtils.damp(amount,moving?1:0,18,dt);
     if(amount<.001) amount=0;
-    model.pose(phase,amount,sit);
+    const time=(tableTime??0)+(id==='tao'?2.3:0);
+    const gesture=tableTime===undefined?undefined:{
+      turn:.34*Math.sin(time*1.55)*Math.cos(time*.38)*(1-reach),
+      nod:.088*Math.sin(time*2.4)+.14*reach+(voice?.open??0)*.08,reach,grip
+    };
+    model.pose(phase,amount,sit,gesture);
     model.speak?.(voice);
     model.fade(opacity);
   }

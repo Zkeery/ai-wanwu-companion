@@ -150,3 +150,27 @@ it('releases scene controls after an unsuccessful microphone start', async () =>
   expect(lock).toHaveBeenLastCalledWith(false);
   expect(screen.getByText('改用文字')).toBeEnabled();
 });
+
+it('keeps the table compact and removes both the selector and stale group title when the trial is used',async()=>{
+  const fetch=vi.fn(async()=>Response.json({available:false,used:true}));
+  vi.stubGlobal('fetch',fetch);
+  const menu=vi.fn();
+  const view=(open:boolean)=>React.cloneElement(groupView('mahjong/1'),{
+    tableMenu:{open,change:menu},target:<select aria-label="选择通话伙伴"><option>陶陶</option></select>,
+  });
+  const page=render(view(false));
+  expect(screen.queryByRole('combobox')).toBeNull();
+  fireEvent.click(screen.getByText('通话选项'));
+  expect(menu).toHaveBeenCalledWith(true);
+  expect(fetch).not.toHaveBeenCalled();
+  page.rerender(view(true));
+  expect(screen.getByText('和陶陶、小方一起聊')).toBeVisible();
+  expect(screen.getByRole('combobox').closest('label')).toHaveTextContent('单聊对象');
+  fireEvent.click(screen.getByText('一起语音'));
+  await screen.findByText(/试跑已使用/);
+  expect(screen.queryByText(/一起语音|小方/)).toBeNull();
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(yardCall).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('收起'));
+  expect(menu).toHaveBeenLastCalledWith(false);
+});

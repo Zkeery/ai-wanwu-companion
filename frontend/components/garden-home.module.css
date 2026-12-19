@@ -206,6 +206,14 @@
 .callBar select {max-width:100%;color:#21483d;background:#fffdf6;border:1px solid #97b3a4;border-radius:14px;padding:10px;font:inherit}
 .callBar .phone {display:flex;flex:1 1 275px;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 12px;background:#eef4e9;color:#21483d;border-radius:14px;overflow-wrap:anywhere}
 .callBar .phone button:first-of-type {background:#265a4c;color:#fff}
+.callBar .phone .toggleCalls:first-of-type {background:#fffcf3;color:#265a4c;border:1px solid #adc6b7}
+.dialRow {display:flex;flex:1 0 100%;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;padding-block:4px}
+.dialRow+.dialRow {border-top:1px solid #d1e1d4;padding-top:9px}
+.dialRow span,.dialRow label {flex:1 1 150px;min-width:0}
+.dialRow label {display:flex;align-items:center;gap:8px}
+.dialRow label select {flex:0 1 auto;min-width:0;max-width:min(15em,100% - 5em);text-overflow:ellipsis}
+.dialRow button {flex:none}
+.callBar .phone .dialRow+button {color:#265a4c;background:transparent;border:1px solid #adc6b7}
 .callBar .phone details {font-size:13px;cursor:pointer}
 .callBar .phone small {line-height:1.45}
 .phone strong,.phone p {flex:1 1 132px;margin:0}
@@ -232,6 +240,8 @@
 .callDesk button {min-width:0}
 
 .home[data-table=true] {scroll-margin-top:6px}
+.tilePreview {position:absolute;z-index:2;top:10px;left:10px;width:clamp(51px,6vw,76px);padding:5px;pointer-events:none;text-align:center;color:white;font-size:14px;background:#123d37ed;border-radius:8px;box-shadow:0 2px 8px #132e2980}
+.stage .tilePreview canvas {position:static;inset:auto;height:auto;margin-bottom:4px}
 .home[data-table=true] .stage {aspect-ratio:2.14}
 .home[data-table=true] .stage canvas {cursor:default;touch-action:pan-y}
 .home[data-table=true] .callBar {padding:4px 10px;gap:4px}
@@ -242,7 +252,8 @@
   .home[data-table=true] .stage {aspect-ratio:1.5}
   .home[data-table=true] .phone {flex-basis:200px}
   .home[data-table=true] .phone small {flex:1 1 116px}
-  .home[data-table=true] .callBar select {max-width:34%}
+  .home[data-table=true] .dialRow {font-size:14px}
+  .home[data-table=true] .dialRow button {padding-inline:10px}
 }
 
 .arrange,.actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:6px 0 12px}

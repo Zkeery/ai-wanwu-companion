@@ -17,6 +17,8 @@ import { seasonNames, type Season } from '@/lib/seasons';
 import { Modal, Loading } from './common';
 import { residentsHere } from '@/lib/garden-residents';
 import type { Character } from '@/lib/contracts';
+import MahjongTile from './mahjong-tile';
+import type {TableLine} from '@/lib/mahjong-voice';
 import YardMahjong from './yard-mahjong';
 import type {YardTable,TablePhase,Relay} from '@/lib/yard-mahjong';
 import {activityCall} from '@/lib/yard-group';
@@ -99,6 +101,9 @@ export default function GardenHome({ compact = false, deskPanel, notebookRef, ed
   const occupied=inviting || !!plan;
   const [table,setTable]=useState<YardTable>();
   const [relay,setRelay]=useState<Relay>();
+  const [tilePreview,inspectTile]=useState<string>();
+  const [tableLine,announce]=useState<TableLine>();
+  const [resultSlot,setResultSlot]=useState<HTMLDivElement|null>(null);
   const [tablePhase,setTablePhase]=useState<TablePhase>('walking');
   const [walking,setWalking]=useState<Area|null>(null);
   const [progress,setProgress]=useState<Progress>({});
@@ -123,6 +128,7 @@ export default function GardenHome({ compact = false, deskPanel, notebookRef, ed
     setInvitation(undefined);
     (onChatChange??editor?.refresh)?.();
   }
+  const [showCalls,setShowCalls]=useState(false);
   const [choice,setChoice]=useState<CallTarget>();
   const [locked,setLocked]=useState<CallTarget>();
   const level=useRef<HTMLSpanElement>(null);
@@ -368,9 +374,9 @@ export default function GardenHome({ compact = false, deskPanel, notebookRef, ed
   },[]);
   const seatedRoster=useMemo(()=>table?.guests.length?[...present,...table.guests]:present,[present,table?.guests]);
   useEffect(()=>{
-    config.current={outing:plan,table:table??relay,inviting,working:typeof visit?.id==='number'?visit.room:undefined,speech:onAir && connected?voice.current:speech.current,residents:seatedRoster,yard,progress,paused:paused||inviting,reduced,sitting,pondRun,pondPaused,visible:view==='yard' && inFrame && (!chatting || seated),talking:selected==='coffee'?null:selected};
+    config.current={outing:plan,tableLine:connected?undefined:tableLine,table:table??relay,inviting,working:typeof visit?.id==='number'?visit.room:undefined,speech:onAir && connected?voice.current:speech.current,residents:seatedRoster,yard,progress,paused:paused||inviting,reduced,sitting,pondRun,pondPaused,visible:view==='yard' && inFrame && (!chatting || seated),talking:selected==='coffee'?null:selected};
     if(!inFrame) engine.current?.stop();
-  },[plan,table,relay,inviting,seatedRoster,onAir,connected,present,chatting,seated,visit,yard,progress,paused,reduced,sitting,pondRun,pondPaused,view,inFrame,selected]);
+  },[plan,table,tableLine,relay,inviting,seatedRoster,onAir,connected,present,chatting,seated,visit,yard,progress,paused,reduced,sitting,pondRun,pondPaused,view,inFrame,selected]);
   useEffect(()=>{
     const node=canvas.current;
     if(!open || !node) return;
@@ -390,7 +396,7 @@ export default function GardenHome({ compact = false, deskPanel, notebookRef, ed
         select: id=>selectFromScene(id),
         interact:at=>setProgress(old=>({...old,[at]:{...old[at],mine:true,shared:!!old[at]?.shared}})),
         area:next=>enterArea(next),
-        walking:setWalking,table:setTablePhase,outing:outingEvent,
+        walking:setWalking,table:setTablePhase,inspectTile,outing:outingEvent,
         pond:(phase,id)=>{
           setPondPhase(phase);setGuestId(id);
           if(phase==='blocked')closeChat();
@@ -458,6 +464,8 @@ export default function GardenHome({ compact = false, deskPanel, notebookRef, ed
     <div className={styles.stage} data-view={view} data-season={outdoors?season:undefined} aria-busy={outside && status==='loading'}>
       <canvas data-dark={plan?.kind==='sleep' && phase==='active' && !(plan.cue%2)}
         data-activity={plan?.kind} data-phase={plan?phase:undefined} data-placing={!!draft?.kind} ref={canvas} hidden={!outside || status==='fallback'} tabIndex={0} aria-label={plan?'和伙伴一起'+labels[plan.kind]:inviting?"小院麻将桌":editing?"布置小院，选择草地上的位置":"第一人称小院，点击地面行走，拖动转头，WASD 移动"}/>
+      {inviting && tableLine && !connected && <span className={styles.speaker}>{tableLine.label} · {tableLine.text}</span>}
+      {inviting && tilePreview && <span className={styles.tilePreview}><MahjongTile face={tilePreview}/>{tilePreview}</span>}
       {speaking && <span className={styles.speaker}>{speaking.name} 正在说话</span>}
       {!live && !failed && <Image key={view} src={withBasePath('/garden-home/'+view+'.png')}
         className={styles.plate} alt={views[view].alt} width={1536} height={1024} unoptimized loading="eager"
@@ -502,6 +510,7 @@ export default function GardenHome({ compact = false, deskPanel, notebookRef, ed
         }}><BookOpen size={15}/>书桌活动</button>}
       </>}
     </div>
+    {inviting && <div ref={setResultSlot}/>}
     {arrangements && <div className={styles.dock} hidden={editing||occupied}>
       {activityError && !plan && <p role="alert">{activityError}</p>}
       <ActivityMenu data={arrangements} people={companions} locked={connected?.id}
@@ -514,7 +523,11 @@ export default function GardenHome({ compact = false, deskPanel, notebookRef, ed
       connected={!!connected} busy={!!editor?.busy} error={activityError} end={()=>void finish()}/>}
     {caller && (connected || ((live || view==='desk') && !editing && !chatting && (!sitting || seated))) &&
       <div className={styles.callBar} role="group" aria-label="和伙伴通话">
-        {!connected && (!plan || group.length>1) && !selected && !guest
+        {connected && <span ref={level} aria-hidden className={styles.callLevel}/>}
+        <GardenCall key={caller.id} id={caller.id} moment={callMoment} party={callParty}
+          tableMenu={inviting?{open:showCalls,change:setShowCalls}:undefined}
+          name={caller.name}
+          target={!connected && (!plan || group.length>1) && !selected && !guest
           ? <select aria-label="选择通话伙伴" value={caller.id} onChange={e=>{
               const value=e.target.value;
               setChoice(contacts.find(p=>String(p.id)===value)?.id);
@@ -522,8 +535,6 @@ export default function GardenHome({ compact = false, deskPanel, notebookRef, ed
               {phoneBook.map(p=><option key={p.id} value={p.id}>{p.name}{contacts.some(q=>p!==q && p.name===q.name)?typeof p.id==='number'?' #'+p.id:' · 小院':''}</option>)}
             </select>
           : <strong>{caller.name}</strong>}
-        {connected && <span ref={level} aria-hidden className={styles.callLevel}/>}
-        <GardenCall key={caller.id} id={caller.id} moment={callMoment} party={callParty}
           onSpeaker={id=>{
             Object.assign(voice.current,{id:id??0,until:0,open:0,width:0});
             setSpeaker(id);
@@ -544,7 +555,7 @@ export default function GardenHome({ compact = false, deskPanel, notebookRef, ed
             level.current?.style.setProperty('--level',String(open));
           }}
           typeInstead={()=>{
-            if(inviting){setInviting(false);setRelay(undefined);setTable(undefined);}
+            if(inviting){setShowCalls(false);setInviting(false);setRelay(undefined);setTable(undefined);}
             if(typeof caller.id==='string'){if(!plan)choose(caller.id);return;}
             if(selected || draft || (sitting && guest?.id!==caller.id))back();
             setChatId(caller.id);
@@ -558,12 +569,12 @@ export default function GardenHome({ compact = false, deskPanel, notebookRef, ed
     {onAir && connected && view==='desk' && tidying && <div className={styles.callDesk}>
       <CallDesk key={connected.id} name={connected.name} saved={sharedDesk} step={deskStep} onStep={setDeskStep}/>
     </div>}
-    {inviting && <YardMahjong initial={invitedSeats} relay={setRelay} people={walkers} scope={editor?editor.space.owner_id+':'+editor.space.id:undefined}
+    {inviting && <YardMahjong announce={announce} resultSlot={resultSlot} initial={invitedSeats} relay={setRelay} people={walkers} scope={editor?editor.space.owner_id+':'+editor.space.id:undefined}
       visible={live && (inFrame||tablePhase==='seated')} connected={!!connected} table={table} phase={live?tablePhase:'blocked'}
       publish={next=>{
-        if(!next){setInviting(false);setRelay(undefined);}
-        if(next&&!table){
-          setTablePhase('walking');
+        if(!next){setShowCalls(false);setInviting(false);setRelay(undefined);}
+        if(next&&!table)setTablePhase('walking');
+        if(next && (!table || next.closeUp!==table.closeUp)){
           home.current?.scrollIntoView?.({block:'start'});
         }
         setTable(next);

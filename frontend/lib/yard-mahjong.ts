@@ -5,7 +5,7 @@ import type {Walker} from './garden-walk';
 export type Seat=Walker|number|'me';
 export type Rules='sichuan'|'basic';
 export type TablePhase='walking'|'seated'|'blocked'|'leaving';
-export type YardTable={seats:Seat[]; guests:Resident[]; snapshot:HomeMahjongGameSnapshot; paused:boolean};
+export type YardTable={playedIndex?:number; fast?:boolean; closeUp?:boolean; seats:Seat[]; guests:Resident[]; snapshot:HomeMahjongGameSnapshot; paused:boolean};
 export const standIns:Resident[]=[
   {id:-1,name:'快门（本地陪打）',image_path:null,biped:{version:1,form:'camera',body:'#287d80',accent:'#e2a15e',variant:199,material:'satin',pattern:'plain',shape:'natural'}},
   {id:-2,name:'小钟（本地陪打）',image_path:null,biped:{version:1,form:'clock',body:'#a85832',accent:'#ffcf68',variant:38,material:'wood',pattern:'plain',shape:'round'}}

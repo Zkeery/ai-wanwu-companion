@@ -1,6 +1,6 @@
 import {activityJourney,type Outing,type Phase} from './garden-activity';
 import {activityProps} from './garden-activity-props';
-import {gardenTable,tableJourney} from './garden-table';
+import {seatCamera,gardenTable,tableJourney} from './garden-table';
 import type {SceneTable,TablePhase} from './yard-mahjong';
 import * as T from 'three';
 import { areaAt, furniture, rooms, porch, type Area, type Room } from './garden-floor';
@@ -19,10 +19,11 @@ import { availableSites, plots, type YardScene } from './garden-layout';
 
 export type Place = 'pool' | 'desk';
 export type SpeechPose = {phase?:import('./yard-call').CallPhase; id:import('./yard-call').CallTarget; until:number; open:number; width:number};
-export type Experience = { outing?:Outing; inviting?:boolean; table?:SceneTable; working?:Room; speech?:SpeechPose; residents?:Resident[]; paused: boolean; reduced: boolean; talking: Walker | null; sitting: boolean; pondPaused?:boolean; pondRun?:number; visible: boolean; progress:Progress; yard?:YardScene };
+export type Experience = { tableLine?:import('./mahjong-voice').TableLine; outing?:Outing; inviting?:boolean; table?:SceneTable; working?:Room; speech?:SpeechPose; residents?:Resident[]; paused: boolean; reduced: boolean; talking: Walker | null; sitting: boolean; pondPaused?:boolean; pondRun?:number; visible: boolean; progress:Progress; yard?:YardScene };
 type Events = {
   outing?:(run:number,phase:Phase,arrived?:Outing['id'][])=>void;
   table?:(phase:TablePhase)=>void;
+  inspectTile?:(face?:string)=>void;
   chat:(id:number)=>void;
   plot: (index:number)=>void;
   ground: (point:Point)=>void;
@@ -70,7 +71,14 @@ export function startGarden(canvas: HTMLCanvasElement, read: () => Experience, e
   let table:ReturnType<typeof tableJourney>,board:ReturnType<typeof gardenTable>|undefined;
   let attempted:SceneTable['seats']|undefined;
   let seated=false;
+  let preview:string|undefined,shownGame:SceneTable|undefined;
+  function inspectTile(e?:PointerEvent){
+    const face=e && seated && read().table?board?.faceAt(aim(e,camera)):undefined;
+    if(face!==preview){preview=face;events.inspectTile?.(face);}
+  }
+  const endPreview=()=>inspectTile();
   function releaseTable(){
+    endPreview();shownGame=undefined;
     table?.release();board?.dispose();
     table=board=undefined;seated=false;
     renderer.shadowMap.needsUpdate=true;
@@ -138,6 +146,7 @@ export function startGarden(canvas: HTMLCanvasElement, read: () => Experience, e
     else up(event.code);
   }
   function begin(e: PointerEvent) {
+    if(seated){inspectTile(e);return;}
     if (table || read().table || !e.isPrimary || e.button !== 0) return;
     canvas.focus({preventScroll:true});
     canvas.setPointerCapture(e.pointerId);
@@ -162,6 +171,7 @@ export function startGarden(canvas: HTMLCanvasElement, read: () => Experience, e
     else events.ground({x:p.x,z:p.z});
   }
   function turn(e: PointerEvent) {
+    if(seated){inspectTile(e);return;}
     if (!gesture || e.pointerId !== gesture.id || read().sitting || read().outing) return;
     const x = e.clientX-gesture.x, y = e.clientY-gesture.y;
     if (!gesture.moved && Math.hypot(x,y)<5) return;
@@ -249,6 +259,8 @@ export function startGarden(canvas: HTMLCanvasElement, read: () => Experience, e
   canvas.addEventListener('pointermove',turn);
   canvas.addEventListener('pointerup',end);
   canvas.addEventListener('pointercancel',stop);
+  canvas.addEventListener('pointercancel',endPreview);
+  canvas.addEventListener('pointerleave',endPreview);
   canvas.addEventListener('blur',stop);
   canvas.addEventListener('webglcontextlost',events.error);
   window.addEventListener('blur',stop);
@@ -332,7 +344,8 @@ export function startGarden(canvas: HTMLCanvasElement, read: () => Experience, e
       const atTable=table?.update(game?.paused?0:dt,!game);
       if(game && atTable?.seated){
         if(!seated){seated=true;events.table?.('seated');}
-        board?.paint(game,dt);
+        if(shownGame!==game){endPreview();shownGame=game;}
+        board?.paint(game,Math.min(.14,elapsed),state.reduced);
       }
       const guest=residents?.pondGuest(journey?.guestId ?? (state.speech?.phase && typeof state.speech.id==='number'?state.speech.id:undefined));
       // A refresh may re-create the same layout. Only invalidate the
@@ -415,10 +428,20 @@ export function startGarden(canvas: HTMLCanvasElement, read: () => Experience, e
         events.nearby(nearby);
       }
       if(together)look={...eye,...together.camera};
-      camera.position.set(look.x,together?.height??atTable?.height??trip?.height??1.52,look.z);
+      const tableEye=game && table && atTable?.seated && 'snapshot' in game &&
+        (game.seats[0]==='me'||game.closeUp)?seatCamera(table.center,!!game.closeUp):undefined;
+      if(tableEye)look={...eye,...tableEye};
+      camera.position.set(look.x,tableEye?.height??together?.height??atTable?.height??trip?.height??1.52,look.z);
       camera.rotation.set(look.pitch,-look.yaw,0,'YXZ');
-      residents?.update(look,dt,trip?.step?pausedTrip:state.paused || !!state.talking || state.sitting,
-        editing || !bystanders,time,walkers.map(position),trip?.step,bystanders,state.speech,
+      const fixedTable=!!atTable?.seated;
+      const cue=fixedTable && !game?.paused?state.tableLine:undefined;
+      const beat=cue?.audio?.currentTime??0;
+      const localVoice:SpeechPose|undefined=cue?.speaker && cue.speaker!=='me' && !state.reduced?
+        {id:cue.speaker,phase:'speaking',until:performance.now()+100,open:.18+.57*Math.sin(beat*17)**2,width:.94}:undefined;
+      const speech=state.speech?.phase?state.speech:localVoice??state.speech;
+      const tableTime=fixedTable && !state.reduced?board?.clock:undefined;
+      residents?.update(fixedTable?{...look,atTable:true,tableTime}:look,dt,trip?.step?pausedTrip:state.paused || !!state.talking || state.sitting,
+        editing || !bystanders,time,walkers.map(position),trip?.step,bystanders,speech,
         target ? target==='yard'?porch:rooms[target].seat : undefined,together?.steps??atTable?.steps,
         toast?{id:plan?.id,amount:toast}:board?.motion,together?.offsets);
       for(const {id,actor,figure,foot} of actors) {
@@ -438,9 +461,10 @@ export function startGarden(canvas: HTMLCanvasElement, read: () => Experience, e
         figure.position.set(x,ground+(offset?.lift??0),z);
         foot.position.set(x,ground+.021,z);
         const separation=distance({x,z},look);
-        const voice=state.speech?.id===id && state.speech.phase?state.speech:undefined;
-        actor.update(dt,still,opacity*clamp((separation-.48)/.48,0,1),seat?.sit,voice);
-        figure.visible=foot.visible=figure.visible && separation>.48;
+        const voice=speech?.id===id && speech.phase?speech:undefined;
+        const handling=board?.motion?.handling && board.motion.id===id?board.motion.amount:0;
+        actor.update(dt,still,fixedTable?opacity:opacity*clamp((separation-.48)/.48,0,1),seat?.sit,voice,tableTime,handling,handling?board?.motion?.grip:undefined);
+        figure.visible=foot.visible=figure.visible && (fixedTable || separation>.48);
         if(offset?.lift)foot.visible=false;
       }
       if(atTable?.finished)releaseTable();
@@ -487,6 +511,8 @@ export function startGarden(canvas: HTMLCanvasElement, read: () => Experience, e
       canvas.removeEventListener('pointermove',turn);
       canvas.removeEventListener('pointerup',end);
       canvas.removeEventListener('pointercancel',stop);
+      canvas.removeEventListener('pointercancel',endPreview);
+      canvas.removeEventListener('pointerleave',endPreview);
       canvas.removeEventListener('blur',stop);
       canvas.removeEventListener('webglcontextlost',events.error);
       window.removeEventListener('blur',stop);

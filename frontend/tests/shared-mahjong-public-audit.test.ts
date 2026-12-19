@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(() => { throw Error('engine may not fetch'); }));
   vi.stubGlobal('Audio', vi.fn(() => { throw Error('audio remains off'); }));
   vi.stubGlobal('AudioContext', vi.fn(() => { throw Error('audio remains off'); }));
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({ fillRect() {}, strokeRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, closePath() {} }) as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({ setTransform() {}, fillRect() {}, strokeRect() {}, fillText() {}, beginPath() {}, arc() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, closePath() {} }) as unknown as CanvasRenderingContext2D);
   vi.spyOn(T.TextureLoader.prototype, 'load').mockImplementation(() => new T.Texture());
 });
 afterEach(() => { worlds.splice(0).forEach(w => w.dispose()); expect(fetch).not.toHaveBeenCalled(); expect(Audio).not.toHaveBeenCalled(); expect(AudioContext).not.toHaveBeenCalled(); document.body.replaceChildren(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });

@@ -1,6 +1,10 @@
 .panel{padding:14px 16px;background:#f8f4e9;color:#303a31;display:grid;gap:10px;font-size:15px;overflow-wrap:anywhere;min-width:0;border-block:1px solid #ded3bd}
+.event{display:flex;align-items:center;gap:7px;min-height:39px}
+.event [role=img]{width:25px;box-shadow:0 2px #baab91;border-radius:3px}
 .panel p{margin:0;line-height:1.55}
-.panel summary{cursor:pointer;color:#255f53}
+.finish{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#184d42;padding:12px;background:#e2f0e6;border-radius:12px}
+.finish strong{font-size:18px}
+.finish p{font-size:14px}
 .row,.scores,.hand{display:flex;flex-wrap:wrap;gap:7px;align-items:center;min-width:0}
 .row>strong{margin-right:auto}
 .panel.panel button,.panel select{background:#fffdf7;color:#254b42;border:1px solid #b7c8bc;border-radius:16px;min-height:40px;padding:5px 12px;font-weight:600;font-size:14px;max-width:100%}
@@ -8,10 +12,8 @@
 .panel.panel button:disabled{opacity:.63;cursor:default}
 .scores span{background:#ede6d6;border-radius:6px;padding:5px 7px;font-size:13px}
 .scores [data-turn=true]{background:#fee0a1;color:#5b310b;box-shadow:inset 0 -2px #d88828}
-.hand{padding:12px 8px 10px;gap:5px;background:#215649;border-radius:12px;justify-content:center}
-.panel .hand button{width:38px;min-height:55px;line-height:1.14;font-size:18px;padding:3px 7px;box-shadow:0 3px #bba988;border-radius:6px;color:#234c78}
-.panel .hand button[data-suit=万]{color:#a93228}
-.panel .hand button[data-suit=条]{color:#17614e}
-.panel .hand button:disabled{opacity:.86;background:#d0d9cc}
-.panel.panel .hand button[type=button]:enabled:hover,.panel.panel .hand button[aria-pressed=true],.panel.panel .hand button:focus-visible{color:#392905;background:#ffdc80;transform:translateY(-5px)}
-@media(max-width:680px){.hand{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}.panel .hand button{width:100%;padding:4px 0;writing-mode:vertical-rl;letter-spacing:3px}.panel{padding:10px;gap:7px}}
+.hand{padding:14px 7px 12px;gap:5px;background:#174e40;border-radius:12px;justify-content:center;box-shadow:inset 0 2px 6px #0c332a88}
+.panel.panel .hand button{width:clamp(34px,5.6vw,46px);min-height:0;line-height:1.12;padding:2px;box-shadow:0 3px #c9bba0,0 5px #0e3c31;border-radius:5px;color:#183b36;background:#fffbee;border:1px solid #ebddc6}
+.panel.panel .hand button:disabled{opacity:.72}
+.panel.panel .hand button:enabled:hover,.panel.panel .hand button[aria-pressed=true],.panel.panel .hand button:focus-visible{background:#ffdd79;border-color:#ffca46;outline:2px solid #ffca46;transform:translateY(-5px);box-shadow:0 4px #d99737}
+@media(max-width:745px){.hand{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:11px 5px}.panel.panel .hand button{width:100%;max-width:46px;justify-self:center}.panel{padding:10px;gap:7px}}

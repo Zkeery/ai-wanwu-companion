@@ -6,7 +6,7 @@ import type { PublicSharedMahjongSnapshot } from '../lib/shared-mahjong';
 
 const cleanup: Array<() => void> = [];
 beforeEach(() => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({ fillRect() {}, strokeRect() {}, fillText() {} }) as unknown as CanvasRenderingContext2D);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => ({ setTransform() {}, fillRect() {}, strokeRect() {}, fillText() {}, beginPath(){}, arc(){}, fill(){}, moveTo(){}, lineTo(){}, closePath(){} }) as unknown as CanvasRenderingContext2D);
   vi.stubGlobal('fetch', vi.fn(() => { throw new Error('public table is offline'); }));
 });
 afterEach(() => { cleanup.splice(0).forEach(fn => fn()); expect(fetch).not.toHaveBeenCalled(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });

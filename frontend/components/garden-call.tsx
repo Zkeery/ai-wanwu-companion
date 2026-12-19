@@ -1,7 +1,7 @@
 'use client';
 
 import {OfflineYard} from './yard-trial-status';
-import {useContext,useLayoutEffect,useEffect, useRef, useState} from 'react';
+import {type ReactNode,useContext,useLayoutEffect,useEffect, useRef, useState} from 'react';
 import {Phone,PhoneOff} from 'lucide-react';
 import {request} from '@/lib/api';
 import {getToken} from '@/lib/auth';
@@ -47,7 +47,8 @@ function VoiceList({id,party}:{id:CallTarget;party?:CallParty}){
   </>;
 }
 
-export default function GardenCall({id,moment,face,typeInstead,onLock,onPhase,onFocusScene,party,onSpeaker}:{
+export default function GardenCall({id,moment,face,typeInstead,onLock,onPhase,onFocusScene,party,onSpeaker,name,target,tableMenu}:{
+  name?:string;target?:ReactNode;tableMenu?:{open:boolean;change:(value:boolean)=>void};
   party?:CallParty;onSpeaker?:(speaker?:CallTarget)=>void;
   onLock?:(locked:boolean)=>void;onPhase?:(phase:CallPhase|null)=>void;onFocusScene?:()=>void;
   id:CallTarget;moment:CallMoment;face:(open:number,width:number)=>void;typeInstead:()=>void;
@@ -93,7 +94,9 @@ export default function GardenCall({id,moment,face,typeInstead,onLock,onPhase,on
         return;
       }
       if(result.available!==true){
-        setMessage(result.used===true?'本次试跑已使用，未开启麦克风。':'付费试跑暂未开放，未开启麦克风。');
+        setMessage(result.used===true?
+          (tableMenu?'通话试跑已使用，未开启麦克风。报牌不受影响。':'本次试跑已使用，未开启麦克风。'):
+          '付费试跑暂未开放，未开启麦克风。');
         setState('ended');
         return;
       }
@@ -132,7 +135,7 @@ export default function GardenCall({id,moment,face,typeInstead,onLock,onPhase,on
   }
   function close(){
     groupKey.current=undefined;checking.current?.abort();checking.current=null;
-    call.current?.finish();onLock?.(false);setState('closed');
+    call.current?.finish();onLock?.(false);setState('closed');tableMenu?.change(false);
   }
   // Production does not mount the local paid call trial or its voice lookup routes.
   if(process.env.NODE_ENV==='production' && process.env.NEXT_PUBLIC_YARD_TRIAL!=='true'){
@@ -141,17 +144,29 @@ export default function GardenCall({id,moment,face,typeInstead,onLock,onPhase,on
       {typeof id==='number' && <button type="button" onClick={typeInstead}>改用文字</button>}
     </div>;
   }
+  const menu=tableMenu && <button type="button" className={styles.toggleCalls}
+    aria-expanded={tableMenu.open} onClick={()=>tableMenu.change(!tableMenu.open)}>
+    <Phone size={15}/>{tableMenu.open?'收起通话选项':'通话选项'}
+  </button>;
+  if(state==='closed' && tableMenu && !tableMenu.open)return <div className={styles.phone}>
+    {menu}<small>听报牌不用开麦</small>
+  </div>;
   if(state==='closed' && offline)return <div className={styles.phone}>
+    {menu}{target && <label>选择伙伴 {target}</label>}
     <small>离线体验未开放{party?'多人语音和单独通话':'语音通话'}，不会开启麦克风。</small>
     <VoiceList key={party?.key??id} id={id} party={party}/>
     {typeof id==='number' && <button type="button" onClick={typeInstead}>改用文字</button>}
   </div>;
   if(state==='closed')return <div className={styles.phone}>
-    {party && <>
+    {menu}
+    {party && <div className={styles.dialRow}>
+      <span>和{names}一起聊</span>
       <button type="button" onClick={()=>void connect(party)}><Phone size={15}/>一起语音</button>
-      <small>{names} · 各自音色</small>
-    </>}
-    <button type="button" onClick={()=>void connect()}><Phone size={15}/>{party?'单独通话':'语音通话'}</button>
+    </div>}
+    <div className={styles.dialRow}>
+      {target && <label>{party?'单聊对象':'通话对象'}{target}</label>}
+      <button type="button" onClick={()=>void connect()}><Phone size={15}/>{party?'单独通话':'语音通话'}</button>
+    </div>
     <VoiceList key={party?.key??id} id={id} party={party}/>
     <small>通话按钮点击即申请开麦 · 单人和多人共用 1 通 · 90 秒、最多 3 轮 · 预留上限 3.62 元</small>
     <details><summary>通话与隐私</summary>
@@ -162,7 +177,7 @@ export default function GardenCall({id,moment,face,typeInstead,onLock,onPhase,on
     </details>
   </div>;
   return <div className={styles.phone}>
-    {groupNames && !voices.length && <small>一起语音 · {groupNames}</small>}
+    {state!=='ended' && !voices.length && <small>{groupNames?'一起语音 · '+groupNames:name}</small>}
     {state==='active' && !!voices.length && <small>{voices.map(row=>{
       const name=groupNames && party?.people.find(p=>p.id===row.id)?.name;
       return name?name+' · '+row.voice:row.voice+' · '+row.style;
@@ -175,6 +190,6 @@ export default function GardenCall({id,moment,face,typeInstead,onLock,onPhase,on
       {times.length>0 && <p>从说完到开始播放约 {times.map(ms=>(ms/1000).toFixed(2)).join('、')} 秒</p>}
       <button type="button" onClick={close}>{state==='checking'?'取消':'收起'}</button>
     </>}
-    {(!groupNames || typeof id==='number') && <button type="button" onClick={()=>{close();typeInstead();}}>{groupNames?'改用单人文字':typeof id==='number'?'改用文字':'回到预设对话'}</button>}
+    {(!groupNames || typeof id==='number') && (!tableMenu || state==='active') && <button type="button" onClick={()=>{close();typeInstead();}}>{typeof id==='number'?(groupNames && name?'和'+name+'文字聊天':'改用文字'):'回到预设对话'}</button>}
   </div>;
 }

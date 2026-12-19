@@ -1,3 +1,4 @@
+import {holdTile,type TableGrip} from './mahjong-grip';
 import type {Offset} from './garden-activity';
 import type { SpeechPose } from './garden-first-person';
 import { pondStool, type PondStep } from './garden-pond-seat';
@@ -16,6 +17,10 @@ import { areaAt, front } from './garden-floor';
 import { clamp, distance, type Point } from './garden-view';
 import { residentWalks, type Resident } from './garden-residents';
 import type { furnish } from './garden-scenery';
+
+// Only a walking camera can get in the way of a resident. The fixed
+// table camera may sit almost directly above their footprint.
+type Viewer=Point & {atTable?:boolean;tableTime?:number};
 
 function paint(width:number,height:number,draw:(ctx:CanvasRenderingContext2D)=>void) {
   const canvas=document.createElement('canvas');
@@ -51,6 +56,9 @@ function figure(person:Resident,scene:T.Scene,shadow:ReturnType<typeof furnish>[
   body.visible=label.visible=foot.visible=false;
   scene.add(body,label);
   const actor=person.biped?cameraWalker(person.biped):undefined;
+  const digits=actor?.limbs.map(({palm})=>palm.children.filter(node=>node.position.y<-.035)
+    .map(node=>({node,rest:node.quaternion.clone()})));
+  const chestRest=actor?.chest.position.clone();
   const animate=actor?expression(actor,person.id):undefined;
   const model=actor?new T.Group():undefined;
   const finishes=new Set<T.Material>();
@@ -111,14 +119,14 @@ function figure(person:Resident,scene:T.Scene,shadow:ReturnType<typeof furnish>[
   }
   if(token && source) void load(token,source);
   let lastYaw=0;
-  function draw(p:Point,eye:Point,step:number,moving:boolean,hidden:boolean,time:number,yaw:number,pose?:ReturnType<typeof footwork>,elapsed=0,fade=1,speech?:SpeechPose,dt=0,reach=0,offset?:Offset) {
+  function draw(p:Point,eye:Viewer,step:number,moving:boolean,hidden:boolean,time:number,yaw:number,pose?:ReturnType<typeof footwork>,elapsed=0,fade=1,speech?:SpeechPose,dt=0,reach=0,offset?:Offset,handling=false,grip?:TableGrip) {
     if(offset)p={x:p.x+offset.x,z:p.z+offset.z};
     // During an in-place turn keep the last pose, including its geometry
     // and UVs. A real stop or pause still returns to the resting pose.
     const pivoting=!moving && yaw!==lastYaw;
     lastYaw=yaw;
     const d=distance(p,eye);
-    const visible=!hidden && !loading && d>.58;
+    const visible=!hidden && !loading && (eye.atTable || d>.58);
     body.visible=visible && !model && !rig && !walk;
     if(walk) walk.sequence.mesh.visible=visible;
     label.visible=foot.visible=visible && !!(walk || rig || model);
@@ -126,15 +134,17 @@ function figure(person:Resident,scene:T.Scene,shadow:ReturnType<typeof furnish>[
     if(rig) rig.mesh.visible=visible;
     if(!visible) return;
     const base=(p.z<front ? .069 : 0)+(offset?.lift??0);
-    const opacity=clamp((d-.58)/(offset?.lift ? .29 : .85),0,1)*fade;
+    const opacity=eye.atTable?1:clamp((d-.58)/(offset?.lift ? .29 : .85),0,1)*fade;
     const size=clamp(d*.19,.31,1.66);
     const height=actor?1.26-(pose?.seated??0)*.193:rig?.height??(walk?1.12/Math.max(1,walk.aspect):0);
     if(model && actor){
       model.position.set(p.x,base,p.z);
       model.rotation.z=offset?.roll??0;
       if(offset?.lift)foot.visible=false;
+      for(const finger of digits!.flat())finger.node.quaternion.copy(finger.rest);
+      actor.chest.position.copy(chestRest!);
       actor.apply(pose??footwork(0,1,yaw,.34,0),elapsed);
-      if(reach && (pose?.seated || offset)){
+      if(!handling && reach && (pose?.seated || offset)){
         actor.chest.rotation.x+=reach*.16;
         const arm=actor.limbs[1];
         arm.shoulder.rotation.x-=reach*.67;
@@ -145,6 +155,34 @@ function figure(person:Resident,scene:T.Scene,shadow:ReturnType<typeof furnish>[
       const diff=Math.atan2(eye.x-p.x,eye.z-p.z)-yaw;
       animate?.(dt,time,Math.atan2(Math.sin(diff),Math.cos(diff)),moving,pose?.seated??0,
         audible,active?.phase,audible?active.open:0,audible?active.width:0);
+      if(eye.tableTime!==undefined && !active?.phase){
+        const t=eye.tableTime+person.id*.83;
+        actor.neck.rotation.y+=.38*Math.sin(t*1.4)*(1-reach);
+        actor.neck.rotation.x+=.08*Math.sin(t*1.89)-.11;
+        actor.chest.rotation.y+=.09*Math.sin(t*1.4);
+        actor.limbs[0].elbow.rotation.x-=.16*(1+Math.sin(t*1.89));
+      }
+      if(handling && pose?.seated && reach){
+        // Turn the near shoulder forward. Clear the wooden edge on the way
+        // out and back without changing hand size, bone lengths or footprints.
+        const index=grip?.hand===1?0:1;
+        const arm=actor.limbs[index];
+        const low=actor.chest.position.y<.18;
+        const tilt=.52*reach;
+        actor.chest.position.z+=actor.chest.position.y*Math.sin(tilt);
+        actor.chest.position.y*=Math.cos(tilt);
+        actor.chest.rotation.x+=tilt;
+        actor.chest.rotation.y=T.MathUtils.lerp(actor.chest.rotation.y,-.42*arm.side,reach);
+        actor.neck.rotation.x-=.18*reach;
+        arm.shoulder.rotation.x-=(low?1.90:1.61)*reach+.30*Math.sin(Math.PI*reach);
+        arm.shoulder.rotation.z+=.38*reach*arm.side;
+        arm.elbow.rotation.x+=.92*reach;
+        arm.elbow.rotation.z+=.31*reach*arm.side;
+        if(grip){
+          holdTile(grip,{upper:arm.shoulder,lower:arm.elbow,tip:arm.wrist,chest:actor.root,legs:actor.limbs},'hand');
+          for(const {node} of digits![index])node.rotateX(.62*grip.closed);
+        }
+      }
       for(const m of finishes){
         m.opacity=opacity;
         if(m.transparent!==(opacity<1)){m.transparent=opacity<1;m.needsUpdate=true;}
@@ -232,8 +270,8 @@ export function gardenFigures(scene:T.Scene,shadow:ReturnType<typeof furnish>['s
     }
   }
   let elapsed=0;
-  function update(eye:Point,dt:number,paused:boolean,hidden:boolean,time:number,others:Point[],
-    step?:PondStep,fade=1,speech?:SpeechPose,destination?:Point,tableSteps?:PondStep[],motion?:{id:unknown;amount:number},offsets?:ReadonlyMap<number|string,Offset>) {
+  function update(eye:Viewer,dt:number,paused:boolean,hidden:boolean,time:number,others:Point[],
+    step?:PondStep,fade=1,speech?:SpeechPose,destination?:Point,tableSteps?:PondStep[],motion?:{id:unknown;amount:number;handling?:boolean;grip?:TableGrip},offsets?:ReadonlyMap<number|string,Offset>) {
     if(!paused&&!hidden)elapsed+=dt;
     const seatedSteps=tableSteps??(step?[step]:[]);
     for(const step of seatedSteps){
@@ -256,7 +294,7 @@ export function gardenFigures(scene:T.Scene,shadow:ReturnType<typeof furnish>['s
     if(!step && !tableSteps) walks.update(eye,dt,paused || hidden,others,speech?.phase && typeof speech.id==='number'?speech.id:undefined,destination);
     for(const [id,actor] of roster){
       const route=walks.routes.get(id);
-      if(route) actor.draw(route.pos,eye,route.step,route.moving,hidden || (!!tableSteps && !tableSteps.some(s=>s.id===id)),time,route.yaw,route.pose,elapsed,fade,speech,dt,motion && (motion.id===id || offsets?.has(id))?motion.amount:0,offsets?.get(id));
+      if(route) actor.draw(route.pos,eye,route.step,route.moving,hidden || (!!tableSteps && !tableSteps.some(s=>s.id===id)),time,route.yaw,route.pose,elapsed,fade,speech,dt,motion && (motion.id===id || offsets?.has(id))?motion.amount:0,offsets?.get(id),motion?.handling && motion.id===id,motion?.id===id?motion.grip:undefined);
     }
   }
   function pick(ray:T.Raycaster,eye:Point) {

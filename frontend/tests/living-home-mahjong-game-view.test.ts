@@ -7,7 +7,7 @@ import {disposeLivingObject} from '../lib/living-world-engine';
 import type {HomeMahjongGameSnapshot} from '../lib/living-home-mahjong-game';
 
 const roots:THREE.Object3D[]=[],views:ReturnType<typeof createHomeMahjongGameView>[]=[];
-const ctx={fillRect:vi.fn(),strokeRect:vi.fn(),fillText:vi.fn()};
+const ctx={setTransform:vi.fn(),beginPath(){},arc(){},fill(){},moveTo(){},lineTo(){},closePath(){},fillRect:vi.fn(),strokeRect:vi.fn(),fillText:vi.fn()};
 beforeEach(()=>{vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockImplementation(()=>ctx as unknown as CanvasRenderingContext2D);vi.spyOn(THREE.TextureLoader.prototype,'load').mockImplementation(()=>new THREE.Texture<HTMLImageElement>());vi.stubGlobal('fetch',vi.fn(()=>{throw new Error('table game view stays offline');}));for(const value of Object.values(ctx))if(vi.isMockFunction(value))value.mockClear();});
 afterEach(()=>{views.splice(0).forEach(view=>view.dispose());roots.splice(0).forEach(root=>disposeLivingObject(root));expect(fetch).not.toHaveBeenCalled();vi.unstubAllGlobals();vi.restoreAllMocks();});
 const all=[...['万','筒','条'].flatMap(suit=>['一','二','三','四','五','六','七','八','九'].map(n=>n+suit)),'东风','南风','西风','北风','红中','发财','白板'];
@@ -28,7 +28,7 @@ describe('snapshot-owned local mahjong tabletop',()=>{
   it('maps supplied public melds and discards to real text while keeping private standing hands anonymous',()=>{
     const f=setup(),base=snapshot(),players=base.players.map((player,i)=>i===0?{...player,hand:player.hand.slice(3),melds:[{kind:'pung' as const,tiles:['红中','红中','红中']}],discards:['白板']} :player),s=snapshot({players,wallRemaining:83}),before=JSON.stringify(s);f.view.update(f.world,s);const{group,face}=meshes(f.table),shown=group.userData.snapshot;
     expect(shown.logicalTileCount).toBe(136);expect(shown.renderedTileCount).toBe(53);expect(shown.faceCount).toBe(4);expect(shown.hiddenHandCount).toBe(49);expect(shown.tiles.filter((tile:{role:string;actorId:number})=>tile.role==='hand'&&tile.actorId===1).map((tile:{text:string|null})=>tile.text)).toEqual(players[0].hand.map(()=>null));expect(shown.tiles.filter((tile:{role:string})=>tile.role==='meld').map((tile:{text:string})=>tile.text)).toEqual(['红中','红中','红中']);expect(shown.tiles.filter((tile:{role:string})=>tile.role==='discard').map((tile:{text:string})=>tile.text)).toEqual(['白板']);
-    expect((face.material.map as THREE.CanvasTexture).image.width).toBe(504);expect((face.material.map as THREE.CanvasTexture).image.height).toBe(504);expect(ctx.fillText).toHaveBeenCalledWith('中',1*84+42,5*84+44);expect(JSON.stringify(s)).toBe(before);
+    expect((face.material.map as THREE.CanvasTexture).image.width).toBe(1008);expect((face.material.map as THREE.CanvasTexture).image.height).toBe(1008);expect(ctx.fillText).toHaveBeenCalledWith('中',128,193);expect(JSON.stringify(s)).toBe(before);
     const uv=face.geometry.getAttribute('uv');for(let i=0;i<uv.count;i++)expect(uv.getX(i)>=0&&uv.getX(i)<=1&&uv.getY(i)>=0&&uv.getY(i)<=1).toBe(true);
   });
   it('shows all three chow tiles in snapshot order for each numbered suit, reusing one atlas without an extra proxy copy',()=>{

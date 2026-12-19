@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.stubGlobal('Audio', vi.fn(function () { const player = new LocalPlayer(); players.push(player); return player; }));
   vi.stubGlobal('AudioContext', vi.fn(() => { throw new Error('table game must use quiet local clips only'); }));
   vi.stubGlobal('fetch', vi.fn(() => { throw new Error('table game integration must stay offline'); }));
-  const context = { fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(), stroke: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn() };
+  const context = { setTransform: vi.fn(), fillRect: vi.fn(), strokeRect: vi.fn(), fillText: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(), stroke: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn() };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => context as unknown as CanvasRenderingContext2D);
   vi.spyOn(THREE.TextureLoader.prototype, 'load').mockImplementation(() => new THREE.Texture<HTMLImageElement>());
 });
