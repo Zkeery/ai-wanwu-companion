@@ -7,6 +7,11 @@ import { parseGathering, type Gathering } from '@/lib/gatherings';
 import type { HomeWorldDoorId } from '@/lib/living-home-world-meshes';
 
 const ENTRY = 'home-main-entry-door', ROOM = 'home-room-connection-door';
+async function renderWorld(element: React.ReactElement) {
+  const view = render(element);
+  await act(async () => {});
+  return view;
+}
 type Stub = { setDoorOpen: ReturnType<typeof vi.fn>; toggleDoor: ReturnType<typeof vi.fn>; setMotion: ReturnType<typeof vi.fn>;
   update: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn>; emit: (id: HomeWorldDoorId, open: boolean) => void };
 const gpu = vi.hoisted(() => ({ instances: [] as Stub[] }));
@@ -38,9 +43,24 @@ beforeEach(() => { vi.clearAllMocks(); gpu.instances.length = 0; vi.stubGlobal('
 afterEach(() => { expect(fetch).not.toHaveBeenCalled(); vi.unstubAllGlobals(); });
 
 describe('accessible local home door controls', () => {
-  it('operates both doors through keyboard-focusable controls and reflects direct scene callbacks without saving activity', () => {
+  it('shows a portrait fallback and hides desktop controls when WebGL cannot initialize, then rebuilds on retry', async () => {
+    vi.mocked(createLivingWorld).mockImplementationOnce(() => { throw new Error('WebGL unavailable'); });
+    await renderWorld(<SharedLivingWorld3D gathering={snapshot()} focusedId={null} onSelect={vi.fn()} animate />);
+    expect(screen.getByText(/当前无法打开立体画面/)).toBeVisible();
+    expect(screen.queryByRole('group', { name: '家园查看与房门' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '向左看' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '暂停画面' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '核对二楼进度' })).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '重新打开立体画面' })));
+    expect(screen.queryByText(/当前无法打开立体画面/)).toBeNull();
+    expect(screen.getByRole('button', { name: '关闭院门' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '关闭院门' })).not.toHaveAttribute('aria-pressed');
+    fireEvent.click(screen.getByRole('button', { name: '关闭院门' }));
+    expect(screen.getByRole('button', { name: '打开院门' })).toBeEnabled();
+  });
+  it('operates both doors through keyboard-focusable controls and reflects direct scene callbacks without saving activity', async () => {
     const group = snapshot(), before = JSON.stringify(group), select = vi.fn(), activity = vi.fn();
-    render(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={select} onActivity={activity} animate />);
+    await renderWorld(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={select} onActivity={activity} animate />);
     const engine = gpu.instances[0], entry = screen.getByRole('button', { name: '关闭入户门' }), room = screen.getByRole('button', { name: '关闭卧室门' });
     expect(entry).toHaveAttribute('type', 'button'); expect(entry).toHaveAttribute('aria-pressed', 'true'); expect(room).toHaveAttribute('aria-pressed', 'true');
     entry.focus(); expect(entry).toHaveFocus(); fireEvent.click(entry);
@@ -51,8 +71,8 @@ describe('accessible local home door controls', () => {
     expect(createLivingWorld).toHaveBeenCalledOnce(); expect(select).not.toHaveBeenCalled(); expect(activity).not.toHaveBeenCalled(); expect(JSON.stringify(group)).toBe(before);
   });
 
-  it('disables the hidden interior door in exterior view while keeping the visible main entry usable', () => {
-    const group = snapshot(); render(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={vi.fn()} animate />);
+  it('disables the hidden interior door in exterior view while keeping the visible main entry usable', async () => {
+    const group = snapshot(); await renderWorld(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={vi.fn()} animate />);
     const engine = gpu.instances[0]; fireEvent.click(screen.getByRole('button', { name: '看外观' }));
     expect(screen.getByRole('button', { name: '关闭卧室门' })).toBeDisabled(); expect(screen.getByRole('button', { name: '关闭入户门' })).toBeEnabled();
     engine.toggleDoor.mockClear(); engine.setDoorOpen.mockClear(); fireEvent.click(screen.getByRole('button', { name: '关闭卧室门' }));
@@ -61,9 +81,9 @@ describe('accessible local home door controls', () => {
     fireEvent.click(screen.getByRole('button', { name: '看室内' })); expect(screen.getByRole('button', { name: '关闭卧室门' })).toBeEnabled();
   });
 
-  it('retains local door targets across snapshots and camera focus while paused doors remain operable', () => {
+  it('retains local door targets across snapshots and camera focus while paused doors remain operable', async () => {
     const group = snapshot(), before = JSON.stringify(group), paused = vi.fn();
-    const view = render(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={vi.fn()} onPausedChange={paused} animate />);
+    const view = await renderWorld(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={vi.fn()} onPausedChange={paused} animate />);
     const engine = gpu.instances[0]; fireEvent.click(screen.getByRole('button', { name: '关闭入户门' }));
     fireEvent.click(screen.getByRole('button', { name: '暂停画面' })); expect(paused).toHaveBeenCalledWith(true); expect(engine.setMotion).toHaveBeenLastCalledWith(false);
     fireEvent.click(screen.getByRole('button', { name: '关闭卧室门' })); expect(screen.getByRole('button', { name: '打开卧室门' })).toBeEnabled();
@@ -74,16 +94,16 @@ describe('accessible local home door controls', () => {
     expect(screen.getByRole('button', { name: '打开入户门' })).toBeEnabled(); expect(createLivingWorld).toHaveBeenCalledOnce(); expect(JSON.stringify(group)).toBe(before);
   });
 
-  it('restores page-local closed doors after WebGL recovery but resets to open on a fresh page mount', () => {
-    const group = snapshot(), before = JSON.stringify(group), view = render(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={vi.fn()} animate={false} />);
+  it('restores page-local closed doors after WebGL recovery but resets to open on a fresh page mount', async () => {
+    const group = snapshot(), before = JSON.stringify(group), view = await renderWorld(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={vi.fn()} animate={false} />);
     fireEvent.click(screen.getByRole('button', { name: '关闭入户门' })); fireEvent.click(screen.getByRole('button', { name: '关闭卧室门' }));
     act(() => screen.getByTestId('living3d-canvas').dispatchEvent(new CustomEvent('living3d-lost')));
-    expect(screen.getByRole('button', { name: '打开入户门' })).toBeDisabled(); expect(screen.getByRole('button', { name: '打开卧室门' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: '重新打开立体画面' }));
+    expect(screen.queryByRole('button', { name: '打开入户门' })).toBeNull(); expect(screen.queryByRole('button', { name: '打开卧室门' })).toBeNull();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '重新打开立体画面' })));
     expect(createLivingWorld).toHaveBeenCalledTimes(2); expect(gpu.instances[0].dispose).toHaveBeenCalledOnce();
     expect(gpu.instances[1].setDoorOpen).toHaveBeenCalledWith(ENTRY, false); expect(gpu.instances[1].setDoorOpen).toHaveBeenCalledWith(ROOM, false);
     expect(screen.getByRole('button', { name: '打开入户门' })).toBeEnabled(); view.unmount();
-    render(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={vi.fn()} animate={false} />);
+    await renderWorld(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={vi.fn()} animate={false} />);
     expect(screen.getByRole('button', { name: '关闭入户门' })).toBeEnabled(); expect(screen.getByRole('button', { name: '关闭卧室门' })).toBeEnabled(); expect(JSON.stringify(group)).toBe(before);
   });
 

@@ -4,15 +4,117 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import Companion from '@/components/companion';
 import { api } from '@/lib/api';
 import { sendChat } from '@/lib/stream';
-import { writeChatDraft } from '@/lib/chat-draft';
+import { readChatDraft, writeChatDraft } from '@/lib/chat-draft';
 import { clearPendingChat, reserveChat } from '@/lib/chat-recovery';
+import { parseCharacter } from '@/lib/contracts';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(window.location.search) }));
-vi.mock('@/lib/api', () => ({ api: { character: vi.fn(), characterOverview: vi.fn(), messages: vi.fn(), scene: vi.fn(), decide: vi.fn(), sceneAction: vi.fn(), undo: vi.fn(), clearHistory: vi.fn(), chatRequest: vi.fn() }, errorText: (e: Error) => e.message }));
+vi.mock('@/lib/api', () => ({ api: { character: vi.fn(), characterOverview: vi.fn(), messages: vi.fn(), setFavorite: vi.fn(), scene: vi.fn(), decide: vi.fn(), sceneAction: vi.fn(), undo: vi.fn(), clearHistory: vi.fn(), chatRequest: vi.fn() }, errorText: (e: Error) => e.message }));
 vi.mock('@/lib/stream', () => ({ sendChat: vi.fn() }));
 vi.mock('@/components/garden', () => ({ default: () => <div>小花园</div> }));
 vi.mock('@/components/recreate-companion', () => ({ default: () => null }));
 const character = { id: 1, name: '小叶', persona: '一株温柔的植物', opening_line: '坐一会吧', image_path: null, status: 'ready' as const, created_at: '' };
+it.each([
+  ['台灯', '今天这圈光，留给书还是画纸？', '书', '画纸'],
+  ['杯子', '今天想让我装热的，还是冰的？', '热的', '冰的'],
+])('keeps %s short answers editable across refresh, sending only on explicit submit', async (name, opening, first, second) => {
+  vi.mocked(api.character).mockResolvedValue(parseCharacter({
+    ...character, name, opening_line: opening, opening_replies: [first, second],
+  }));
+  const sent = { id: 32, role: 'assistant' as const, content: '那就这么说定啦', created_at: '' };
+  vi.mocked(sendChat).mockResolvedValue({ message: sent, proposal: null });
+  const initial = render(<Companion id={1} />);
+  expect(await screen.findByText(opening)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: first }));
+  expect(screen.getByLabelText('想对伙伴说的话')).toHaveFocus();
+  expect(readChatDraft(1)).toBe(first);
+  fireEvent.click(screen.getByRole('button', { name: second }));
+  expect(readChatDraft(1)).toBe(second);
+  initial.unmount();
+  const restored = render(<Companion id={1} />);
+  const field = await screen.findByLabelText('想对伙伴说的话');
+  expect(field).toHaveValue(second);
+  expect(screen.getAllByText(opening)).toHaveLength(1);
+  const message = second + '吧';
+  fireEvent.change(field, { target: { value: message } });
+  expect(screen.queryByRole('button', { name: first })).toBeNull();
+  expect(sendChat).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText('发送消息'));
+  await screen.findByText(sent.content);
+  expect(vi.mocked(sendChat).mock.calls[0][1]).toBe(message);
+  expect(readChatDraft(1)).toBe('');
+  restored.unmount();
+  vi.mocked(api.messages).mockResolvedValue([{ id: 31, role: 'user', content: message, created_at: '' }, sent]);
+  render(<Companion id={1} />);
+  await screen.findByText(sent.content);
+  expect(screen.queryByText(opening)).toBeNull();
+  expect(screen.queryByRole('button', { name: first })).toBeNull();
+  expect(sendChat).toHaveBeenCalledTimes(1);
+});
+
+it('protects a free-form draft and tolerates legacy or malformed first answers', async () => {
+  expect(parseCharacter(character).opening_replies).toBeUndefined();
+  expect(parseCharacter({ ...character, opening_replies: ['书', 3] }).opening_replies).toBeUndefined();
+  vi.mocked(api.character).mockResolvedValue({ ...character, opening_replies: ['书', '画纸'] });
+  writeChatDraft(1, '我自己写的');
+  render(<Companion id={1} />);
+  expect(await screen.findByLabelText('想对伙伴说的话')).toHaveValue('我自己写的');
+  expect(screen.queryByRole('button', { name: '书' })).toBeNull();
+  expect(sendChat).not.toHaveBeenCalled();
+});
 const scene = { scene_name: '小花园', elements: { rain: 0, tree: 0, cloud: 0, sound: 1 }, can_undo: false, feedback: null, proposal: null };
+it('clears submitted text immediately and restores it if delivery fails', async () => {
+  let reject!: (error: Error) => void;
+  vi.mocked(sendChat).mockImplementation(() => new Promise((_resolve, fail) => { reject = fail; }));
+  render(<Companion id={1} />);
+  const field = await screen.findByLabelText('想对伙伴说的话');
+  fireEvent.change(field, { target: { value: '  等你下班  ' } });
+  fireEvent.click(screen.getByLabelText('发送消息'));
+  expect(field).toHaveValue(''); expect(readChatDraft(1)).toBe('');
+  await act(async () => reject(new Error('连接已中断')));
+  expect(field).toHaveValue('  等你下班  ');
+  expect(readChatDraft(1)).toBe('  等你下班  ');
+});
+it('keeps a newer draft if an earlier send fails', async () => {
+  let reject!: (error: Error) => void;
+  vi.mocked(sendChat).mockImplementation(() => new Promise((_resolve, fail) => { reject = fail; }));
+  render(<Companion id={1} />);
+  const field = await screen.findByLabelText('想对伙伴说的话');
+  fireEvent.change(field, { target: { value: '旧消息' } });
+  fireEvent.click(screen.getByLabelText('发送消息'));
+  act(() => writeChatDraft(1, '后来写的生活小事'));
+  await act(async () => reject(new Error('连接已中断')));
+  expect(field).toHaveValue('后来写的生活小事');
+});
+it('does not pull a desktop reader back down with each streaming chunk', async () => {
+  let chunk!: (text: string) => void;
+  vi.mocked(sendChat).mockImplementation((_id, _text, _signal, onDelta) => { chunk = onDelta; return new Promise(() => {}); });
+  render(<Companion id={1} />);
+  const field = await screen.findByLabelText('想对伙伴说的话');
+  const timeline = screen.getByLabelText('聊天记录');
+  Object.defineProperties(timeline, { scrollHeight: { configurable: true, value: 1200 }, clientHeight: { configurable: true, value: 300 } });
+  fireEvent.change(field, { target: { value: '聊聊' } });
+  fireEvent.click(screen.getByLabelText('发送消息'));
+  timeline.scrollTop = 0; fireEvent.scroll(timeline);
+  act(() => chunk('回复的一部分'));
+  expect(timeline.scrollTop).toBe(0);
+  timeline.scrollTop = 900; fireEvent.scroll(timeline);
+  Object.defineProperty(timeline, 'scrollHeight', { value: 1400 });
+  act(() => chunk('继续回复'));
+  expect(timeline.scrollTop).toBe(1400);
+});
+it('stops following on a small upward wheel near the bottom of a streaming reply', async () => {
+  let chunk!: (text: string) => void;
+  vi.mocked(sendChat).mockImplementation((_id, _text, _signal, onDelta) => { chunk = onDelta; return new Promise(() => {}); });
+  render(<Companion id={1} />);
+  const field = await screen.findByLabelText('想对伙伴说的话'), timeline = screen.getByLabelText('聊天记录');
+  Object.defineProperties(timeline, { scrollHeight: { configurable: true, value: 1200 }, clientHeight: { configurable: true, value: 300 } });
+  fireEvent.change(field, { target: { value: '慢慢回复' } }); fireEvent.click(screen.getByLabelText('发送消息'));
+  timeline.scrollTop = 900; fireEvent.scroll(timeline);
+  fireEvent.wheel(timeline, { deltaY: -5 });
+  timeline.scrollTop = 895; fireEvent.scroll(timeline);
+  act(() => chunk('回复仍在继续'));
+  expect(timeline.scrollTop).toBe(895);
+});
 it('retains oversized pasted text and blocks click, Enter and form submission', async () => {
   render(<Companion id={1} />);
   const field = await screen.findByLabelText('想对伙伴说的话');
@@ -54,6 +156,86 @@ it('preserves a draft when the server rejects a message', async () => {
   expect(field).toHaveValue('保留草稿');
 });
 beforeEach(() => { vi.clearAllMocks(); window.history.replaceState(null, '', '/companions/1'); clearPendingChat(1); writeChatDraft(1, ''); vi.mocked(api.character).mockResolvedValue(character); vi.mocked(api.characterOverview).mockResolvedValue([]); vi.mocked(api.messages).mockResolvedValue([]); vi.mocked(api.scene).mockResolvedValue(scene); Element.prototype.scrollIntoView = vi.fn(); });
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+});
+const original = { id: 41, role: 'user' as const, content: '把星光留在杯子里', created_at: '2026-12-16T11:12:13' };
+const starred = { ...original, favorite: { starred_at: '2026-12-16T11:12:14', scene_type: 'forest' as const, space_id: 'private' } };
+
+it('shares the original timeline and draft in the garden, and only sends once on explicit submit', async () => {
+  vi.mocked(api.messages).mockResolvedValue([original]);
+  const sent = { id: 42, role: 'assistant' as const, content: '一起去走走', created_at: '' };
+  vi.mocked(sendChat).mockResolvedValue({ message: sent, proposal: null });
+  const refresh = vi.fn();
+  const view = render(<Companion id={1} inGarden onChatChange={refresh} />);
+  expect(await screen.findByText(original.content)).toBeVisible();
+  expect(screen.queryByRole('tab')).toBeNull();
+  fireEvent.change(screen.getByLabelText('想对伙伴说的话'), { target: { value: '去院子吗' } });
+  view.unmount();
+  render(<Companion id={1} inGarden onChatChange={refresh} />);
+  expect(await screen.findByLabelText('想对伙伴说的话')).toHaveValue('去院子吗');
+  expect(sendChat).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText('发送消息'));
+  expect(await screen.findByText(sent.content)).toBeVisible();
+  expect(sendChat).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(sendChat).mock.calls[0].slice(0,2)).toEqual([1,'去院子吗']);
+  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(readChatDraft(1)).toBe('');
+});
+
+it('stars only persisted lines, locates the original and keeps the draft through removal', async () => {
+  vi.mocked(api.messages).mockResolvedValueOnce([original]).mockResolvedValue([starred]);
+  vi.mocked(api.setFavorite).mockResolvedValueOnce(starred).mockResolvedValueOnce(original);
+  render(<Companion id={1} />);
+  const star = await screen.findByRole('button', { name: '收藏这句' });
+  const draft = screen.getByLabelText('想对伙伴说的话');
+  fireEvent.change(draft, { target: { value: '还没说完' } });
+  fireEvent.click(star); fireEvent.click(star);
+  await screen.findByText('取消收藏');
+  expect(api.setFavorite).toHaveBeenCalledTimes(1);
+  expect(api.setFavorite).toHaveBeenCalledWith(1, 41, original.created_at, true, expect.any(AbortSignal));
+  fireEvent.click(screen.getByText('收藏的句子'));
+  await screen.findByText(/· 林间营地/);
+  fireEvent.click(screen.getByText('定位原话'));
+  await waitFor(() => expect(document.getElementById('line-1-41')).toHaveFocus());
+  fireEvent.click(screen.getByText('取消收藏'));
+  await screen.findByText('收藏这句');
+  expect(screen.getByText(original.content)).toBeInTheDocument();
+  expect(draft).toHaveValue('还没说完');
+  expect(sendChat).not.toHaveBeenCalled();
+});
+
+it('keeps old story lines readable without offering to resume', async () => {
+  vi.mocked(api.messages).mockResolvedValue([{ ...starred, favorite: { ...starred.favorite, can_continue: false } }]);
+  render(<Companion id={1} />);
+  fireEvent.click(await screen.findByText('收藏的句子'));
+  await screen.findByText('故事已更新或删除，仅供回看');
+  expect(screen.queryByText('接着聊')).toBeNull();
+  expect(screen.getByText('定位原话')).toBeEnabled();
+  expect(sendChat).not.toHaveBeenCalled();
+});
+
+it('rechecks stale favorites on locate after another tab cleared history', async () => {
+  vi.mocked(api.messages).mockResolvedValueOnce([starred]).mockResolvedValueOnce([starred]).mockResolvedValue([]);
+  render(<Companion id={1} />);
+  fireEvent.click(await screen.findByText('收藏的句子'));
+  fireEvent.click(await screen.findByText('定位原话'));
+  await screen.findByText(/这句已不在收藏中/);
+  expect(screen.queryByText(original.content)).toBeNull();
+  expect(screen.queryByText('收藏这句')).toBeNull();
+  expect(sendChat).not.toHaveBeenCalled();
+});
+
+it('does not present a failed star as saved', async () => {
+  vi.mocked(api.messages).mockResolvedValue([original]);
+  vi.mocked(api.setFavorite).mockRejectedValueOnce(new Error('未能保存'));
+  render(<Companion id={1} />);
+  fireEvent.click(await screen.findByText('收藏这句'));
+  await screen.findByText('未能保存');
+  expect(screen.getByText('收藏这句')).toHaveAttribute('aria-pressed', 'false');
+});
+
 it('keeps chat and the gathering route available while the companion is away', async () => {
   window.history.replaceState(null, '', '/companions/1?tab=life');
   vi.mocked(api.characterOverview).mockResolvedValue([{ character, residence: null, gathering: { id: 'group-1', title: '朋友的小院' }, last_interaction_at: null, recent_activity: [] }]);

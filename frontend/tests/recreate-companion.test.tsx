@@ -13,7 +13,7 @@ beforeEach(() => {
   vi.restoreAllMocks(); vi.clearAllMocks(); sessionStorage.clear();
   HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) { this.setAttribute('open', ''); });
   HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) { this.removeAttribute('open'); });
-  vi.spyOn(api, 'generationCredits').mockResolvedValue({ enabled: true, available: 5 });
+  vi.spyOn(api, 'generationCredits').mockResolvedValue({ scope: 'account', enabled: true, available: 5 });
   vi.spyOn(api, 'recreation').mockResolvedValue({ status: 'generating', character: { ...character, status: 'generating' } });
   vi.mocked(recreateCompanion).mockResolvedValue(character);
 });
@@ -28,13 +28,13 @@ it('requires an explicit credit confirmation and preserves the source route unti
   expect(recreationKey(1)).toBeNull();
 });
 it('does not show an unavailable entry or an invented balance', async () => {
-  vi.mocked(api.generationCredits).mockResolvedValue({ enabled: false, available: null });
+  vi.mocked(api.generationCredits).mockResolvedValue({ scope: 'account', enabled: false, available: null });
   const view = render(<RecreateCompanion id={1} />);
   await waitFor(() => expect(api.generationCredits).toHaveBeenCalled());
   expect(view.container).toBeEmptyDOMElement();
 });
 it('blocks new creation when credits are exhausted', async () => {
-  vi.mocked(api.generationCredits).mockResolvedValue({ enabled: true, available: 0 });
+  vi.mocked(api.generationCredits).mockResolvedValue({ scope: 'account', enabled: true, available: 0 });
   render(<RecreateCompanion id={1} />);
   expect(await screen.findByText('再创造一个')).toBeDisabled();
   expect(recreateCompanion).not.toHaveBeenCalled();

@@ -95,7 +95,7 @@ it('blocks another owners activity and leisure through both rendered UI and call
 });
 it('keeps the previous pose on failed POST, reads back and never automatically resends', async () => {
   failPost = true; await mount(); ownMenu(); fireEvent.click(screen.getByRole('button', { name: '安排喝茶' }));
-  await screen.findAllByText('isolated save failure');
+  await screen.findAllByText('出了点问题，稍后再试');
   expect(posts()).toHaveLength(1); expect(latest().group.companions[0].leisure).toBeUndefined();
   expect(calls.filter(c => c.path === '/gatherings/real-shared-home' && c.method === 'GET').length).toBeGreaterThan(1);
   expect(screen.queryByText(/活动已保存/)).toBeNull(); await act(async () => {}); expect(posts()).toHaveLength(1);

@@ -27,6 +27,46 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+const sharedHome = (): LivingSpace => ({ ...sample('home'), mode: 'shared' });
+
+it('locates a tree from the sole shared yard and returns focus without writing', () => {
+  const space = sharedHome();
+  space.items.push({ ...space.items[0], id: 'second', stored: true });
+  render(<LivingScene space={space} onChange={vi.fn()} />);
+  expect(screen.queryByText('平面庭院')).toBeNull();
+  expect(screen.queryByRole('group', { name: '场景', hidden:true })).toBeNull();
+  fireEvent.click(button('植物照料'));
+  fireEvent.click(button('从植物照料回到场景'));
+  expect(screen.getByLabelText('午后小院')).toHaveFocus();
+  fireEvent.click(button('植物照料'));
+  fireEvent.click(button('定位小树 1'));
+  expect(screen.getByLabelText('布置写实小院')).toHaveFocus();
+  expect(button('照料小树')).toBeVisible();
+  fireEvent.click(button('返回'));
+  expect(screen.getByText('已摆放 1 件 · 收纳 1 件')).toBeVisible();
+  expect(screen.queryByRole('toolbar', {name:'物件操作'})).toBeNull();
+  expect(api.living.action).not.toHaveBeenCalled();
+});
+
+it('keeps list controls without WebGL, cancels unsaved movement and preserves read-only browsing', async () => {
+  const space = sharedHome();
+  const view = render(<LivingScene space={space} onChange={vi.fn()} />);
+  fireEvent.click(button('布置小院'));
+  await screen.findByText(/静态院景不显示物件/);
+  fireEvent.change(screen.getByLabelText('管理小院物件'),{target:{value:'plant'}});
+  fireEvent.click(button('换位置'));
+  fireEvent.click(button('向右移动'));
+  fireEvent.click(button('放弃预览并返回'));
+  expect(button('布置小院')).toBeVisible();
+  expect(screen.queryByRole('button',{name:'撤销上次布置'})).toBeNull();
+  expect(api.living.action).not.toHaveBeenCalled();
+  view.rerender(<LivingScene space={space} readOnly onChange={vi.fn()} />);
+  expect(screen.queryByRole('button',{name:'查看平面庭院'})).toBeNull();
+  expect(screen.getByLabelText('小院物件')).toHaveTextContent('小树·幼苗');
+  expect(screen.queryByRole('button',{name:'布置小院'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'照料'})).toBeNull();
+});
+
 it.each(scenes)('%s defaults to browsing: gestures and keys cannot rearrange, care still works', async scene => {
   render(<LivingScene space={sample(scene)} onChange={vi.fn()} />);
   expect(button('布置场景')).toHaveAttribute('aria-pressed', 'false');

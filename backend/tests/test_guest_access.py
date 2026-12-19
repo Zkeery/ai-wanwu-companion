@@ -2,6 +2,9 @@
 from datetime import datetime, timedelta, timezone
 
 import httpx
+import pytest
+
+from app.core.config import get_settings
 from fastapi.testclient import TestClient
 
 from app.core.database import SessionLocal
@@ -55,13 +58,15 @@ def test_guest_is_a_new_empty_account_and_cannot_see_existing_data(anon, ready_c
     assert phone.startswith("g") and len(phone) == 11 and phone != "13800000000"
 
 
-def test_same_source_cannot_open_a_fourth_guest_within_an_hour(anon):
+@pytest.mark.parametrize("mode,login", [("sms", "手机号注册或登录"), ("invite", "邀请码登录")])
+def test_same_source_cannot_open_a_fourth_guest_within_an_hour(anon, monkeypatch, mode, login):
+    monkeypatch.setattr(get_settings(), "auth_mode", mode)
     for _ in range(3):
         assert anon.post("/api/v1/auth/guest").status_code == 200
     blocked = anon.post("/api/v1/auth/guest")
     assert blocked.status_code == 429
     assert blocked.json()["error"]["code"] == "guest_ip_limited"
-    assert "邀请码" in blocked.json()["error"]["message"]
+    assert login in blocked.json()["error"]["message"]
 
 
 def test_guest_companion_and_chat_limits_do_not_apply_to_existing_accounts(anon, client, ready_character_id):

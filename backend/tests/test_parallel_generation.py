@@ -66,7 +66,10 @@ def test_opening_and_image_overlap_after_persona_and_publish_together(client, pn
     assert len(calls) == 3
     assert [data["stage"] for event, data in events if event == "chunk"] == ["正在根据确认的特征完善角色构思…", "正在准备开场白和角色图…"]
     result = next(data for event, data in events if event == "done")
-    assert result["name"] == "小杯" and result["opening_line"] == "你好，我是小杯。"
+    # The split provider still completes before publication. The saved first
+    # question now uses the corrected object, not the provider's generic hello.
+    assert result["name"] == "小杯" and result["opening_line"] == "今天想让我装热的，还是冰的？"
+    assert result["opening_replies"] == ["热的", "冰的"]
     assert result["status"] == "ready"
     assert (Path(get_settings().upload_dir) / result["image_path"]).is_file()
 

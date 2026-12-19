@@ -164,3 +164,20 @@ it('uses a visible card offset when returning at a different viewport width', as
   render(<Collection />); await screen.findByRole('article', { name: '小叶' });
   await waitFor(() => expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: 876, behavior: 'instant' }));
 });
+
+it('keeps a guest signed in until they confirm losing access', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+  vi.mocked(api.auth.me).mockResolvedValue({id:'guest',phone:''});
+  vi.spyOn(api, 'characterOverview').mockResolvedValue([]);
+  vi.spyOn(api, 'generationCredits').mockResolvedValue({scope:'guest',enabled:true,available:1,limit:2});
+  const logout = vi.spyOn(api.auth, 'logout').mockResolvedValue(null);
+  render(<Collection />);
+  fireEvent.click(await screen.findByRole('button', {name:'退出'}));
+  fireEvent.click(await screen.findByRole('button', {name:'留下来'}));
+  expect(logout).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name:'退出'}));
+  fireEvent.click(await screen.findByRole('button', {name:'仍然退出'}));
+  expect(await screen.findByRole('button', {name:'手机号注册或登录'})).toBeInTheDocument();
+  expect(logout).toHaveBeenCalledOnce();
+});

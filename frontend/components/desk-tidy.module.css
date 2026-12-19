@@ -1,0 +1,154 @@
+.entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #bf8654;
+  border-radius: 24px;
+  color: #713816;
+  background: #ffe4ae;
+  box-shadow: 0 3px #dda369;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+button.entry:not(:disabled):is(:hover, :active) { background: #ffd289; color: #5f3112; }
+.entry:focus-visible, .task button:focus-visible { outline: 3px solid #165c53; outline-offset: 2px; }
+.task { display: grid; gap: 9px; color: #523a29; margin-top: 6px; }
+.toolbar, .confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font-size: 13px;
+  color: #70533d;
+}
+.confirm span { flex-basis: 100%; }
+.task .link {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: #155f54;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 0 4px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.record {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  background: #fff3dc;
+  border-radius: 16px;
+  padding: 14px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.record time { color: #70533d; font-size: 12px; }
+.tip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 10px 14px;
+  background: #e7f5ee;
+  border-radius: 17px 17px 17px 4px;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.tip strong { color: #186454; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tip b { font-size: 13px; color: #186454; }
+.tip span { grid-column: 1 / -1; min-height: 3.1em; }
+.board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  height: clamp(214px, 35dvh, 300px);
+  padding: 12px;
+  gap: 8px;
+  border-radius: 22px;
+  border: 2px solid #c4854b;
+  background:
+    linear-gradient(125deg, #fff1bc85, transparent 52%),
+    repeating-linear-gradient(0deg, transparent 0 46px, #bf7b422e 46px 48px, #fff3c44d 48px 50px),
+    repeating-linear-gradient(2deg, #ffeca326 0 3px, transparent 4px 11px), #eeb779;
+  box-shadow: inset 0 4px #fff6cc85, inset 0 -4px #dc975c, 0 5px #af6c3d;
+}
+.board .prop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 3px;
+  border-radius: 16px;
+  background: transparent;
+  border: 2px solid transparent;
+  box-shadow: none;
+  color: #5b361a;
+  opacity: 1;
+  cursor: pointer;
+}
+.board .prop:disabled { cursor: default; opacity: 1; }
+.board .prop > svg {
+  width: 100%;
+  min-height: 0;
+  max-height: 98px;
+  filter: drop-shadow(1px 4px 2px #8e461e40);
+}
+.prop span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 2px;
+  background: #fff7df;
+  padding: 2px 10px;
+  border-radius: 20px;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 700;
+  box-shadow: 0 2px 0 #ae6c3c45;
+}
+.board .prop:not(:disabled):hover { background: #fffcdf54; color: #5b361a; }
+.board .prop[aria-pressed=true], .board .prop[data-target=true] {
+  border-color: #126558;
+  background: #fff7d687;
+}
+.board .prop[data-target=true] { border-style: dashed; }
+.prop:is([aria-pressed=true], [data-target=true]) span, .prop span:has(svg) { background: #126558; color: white; }
+.prop[aria-pressed=true] > svg { transform: translateY(-4px) rotate(-5deg); }
+.clear {
+  position: absolute;
+  inset: 50% 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.footer span { color: #745946; font-size: 13px; }
+.footer button { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .prop > svg { transition: transform .18s; }
+  .prop:has(span svg) > svg, .clear { animation: settle .25s ease-out; }
+  @keyframes settle { from { transform: translateY(-6px); opacity: .5; } }
+}
+@media (max-width: 420px), (max-height: 720px) {
+  .entry { padding-inline: 7px; font-size: 13px; }
+  .task { gap: 6px; }
+  .tip { padding: 7px 10px; font-size: 14px; }
+  .board { padding: 7px; gap: 6px; }
+  .prop span { padding-inline: 5px; font-size: 12px; }
+}

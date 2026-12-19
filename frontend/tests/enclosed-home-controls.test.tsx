@@ -34,11 +34,11 @@ describe('third independent courtyard gate controls', () => {
     const group = snapshot(), before = JSON.stringify(group), selected = vi.fn(), activity = vi.fn();
     render(<SharedLivingWorld3D gathering={group} focusedId={null} onSelect={selected} onActivity={activity} animate={false} />);
     const engine = boundary.instances[0], gate = screen.getByRole('button', { name: '关闭院门' });
-    expect(gate).toHaveAttribute('type', 'button'); expect(gate).toHaveAttribute('aria-pressed', 'true'); gate.focus(); expect(gate).toHaveFocus();
+    expect(gate).toHaveAttribute('type', 'button'); expect(gate).not.toHaveAttribute('aria-pressed'); gate.focus(); expect(gate).toHaveFocus();
     fireEvent.click(gate); expect(engine.toggleDoor).toHaveBeenLastCalledWith(GATE);
-    expect(screen.getByRole('button', { name: '打开院门' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: '打开院门' })).not.toHaveAttribute('aria-pressed');
     for (const name of ['关闭入户门', '关闭卧室门']) expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
-    act(() => engine.emit(GATE, true)); expect(screen.getByRole('button', { name: '关闭院门' })).toHaveAttribute('aria-pressed', 'true');
+    act(() => engine.emit(GATE, true)); expect(screen.getByRole('button', { name: '关闭院门' })).toBeEnabled();
     expect(createLivingWorld).toHaveBeenCalledOnce(); expect(activity).not.toHaveBeenCalled(); expect(selected).not.toHaveBeenCalled(); expect(JSON.stringify(group)).toBe(before);
   });
 
@@ -52,10 +52,10 @@ describe('third independent courtyard gate controls', () => {
     view.rerender(<SharedLivingWorld3D gathering={{ ...group, revision: 5 }} {...props} />);
     expect(screen.getByRole('button', { name: '打开院门' })).toBeEnabled(); expect(createLivingWorld).toHaveBeenCalledOnce();
     act(() => screen.getByTestId('living3d-canvas').dispatchEvent(new CustomEvent('living3d-lost')));
-    expect(screen.getByRole('button', { name: '打开院门' })).toBeDisabled(); fireEvent.click(screen.getByRole('button', { name: '重新打开立体画面' }));
+    expect(screen.queryByRole('button', { name: '打开院门' })).toBeNull(); fireEvent.click(screen.getByRole('button', { name: '重新打开立体画面' }));
     expect(boundary.instances[1].setDoorOpen).toHaveBeenCalledWith(GATE, false); expect(screen.getByRole('button', { name: '打开院门' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '看外观' })).toHaveAttribute('aria-pressed', 'true'); view.unmount();
-    render(<SharedLivingWorld3D gathering={group} {...props} />); expect(screen.getByRole('button', { name: '关闭院门' })).toHaveAttribute('aria-pressed', 'true'); expect(JSON.stringify(group)).toBe(before);
+    render(<SharedLivingWorld3D gathering={group} {...props} />); expect(screen.getByRole('button', { name: '关闭院门' })).toBeEnabled(); expect(JSON.stringify(group)).toBe(before);
   });
 
   it('does not add a courtyard gate control to a forest scene', () => {

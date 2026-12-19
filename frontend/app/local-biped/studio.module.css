@@ -1,0 +1,18 @@
+.shell{width:min(100% - 32px,1040px);margin:0 auto;padding:24px 0;color:#1c403f}
+.shell header,.tools,.tools div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.shell header,.tools{justify-content:space-between;gap:14px}
+.shell header{margin-bottom:16px}
+.shell small{color:#54716b;font-size:13px}
+.shell h1{font-size:clamp(21px,3vw,30px);margin:5px 0 0;color:inherit}
+.shell span{font-size:14px;border-radius:30px;background:#deeee2;padding:9px 17px}
+.shell canvas{border-radius:20px;display:block;width:100%;height:clamp(350px,52vh,680px)}
+.tools{margin:16px 0 0;padding:0;min-width:0;border:none}
+.tools button{font:inherit;font-size:14px;font-weight:600;background:#fffdf8;color:#234942;border:1px solid #bbc9c1;border-radius:30px;min-height:44px;padding:7px 16px;cursor:pointer}
+.tools button[aria-pressed=true],.tools button:hover{background:#d8e8df;color:#183931;border-color:#72978b}
+.tools .play,.tools .play:hover{color:white;background:#185c54;min-width:104px}
+.shell p{font-size:14px;color:#4e695f;line-height:1.6}
+@media(max-width:650px){.shell{padding-top:12px}.tools div{gap:4px}.tools button{padding:6px 11px}.shell canvas{height:48vh}}
+.shell > div.tools{justify-content:flex-start;gap:6px;margin:0 0 14px}
+.shell > div.tools button{padding:6px 12px;min-height:36px}
+.shell > div.tools button[aria-pressed=true]{background:#185c54;color:white}
+@media(max-width:650px){.shell > div.tools{flex-wrap:nowrap;overflow-x:auto}.shell > div.tools button{flex-shrink:0}}

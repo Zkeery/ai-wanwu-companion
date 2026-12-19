@@ -1,5 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { setToken, clearToken } from '@/lib/auth';
+import { yardDestination } from '@/components/enter-yard';
 import { beforeEach, expect, it, vi } from 'vitest';
 import ScenePicker from '@/app/companions/[id]/scenes/page';
 import ScenePage from '@/app/companions/[id]/scenes/[type]/page';
@@ -8,7 +10,7 @@ import type { Character, CharacterOverview, LivingSpace, SpaceSummary } from '@/
 
 const nav = vi.hoisted(() => ({ params: { id: '9', type: 'home', spaceId: undefined as string | undefined }, push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useParams: () => nav.params, useRouter: () => ({ push: nav.push }) }));
-vi.mock('@/lib/api', async original => ({ ...await original<typeof import('@/lib/api')>(), api: { character: vi.fn(), characters: vi.fn(), characterOverview: vi.fn(), living: { spaces: vi.fn(), location: vi.fn(), setLocation: vi.fn(), create: vi.fn(), space: vi.fn(), members: vi.fn(), action: vi.fn(), addMember: vi.fn(), removeMember: vi.fn() } } }));
+vi.mock('@/lib/api', async original => ({ ...await original<typeof import('@/lib/api')>(), api: { sceneFavorite: vi.fn(), character: vi.fn(), characters: vi.fn(), characterOverview: vi.fn(), living: { spaces: vi.fn(), location: vi.fn(), setLocation: vi.fn(), create: vi.fn(), space: vi.fn(), members: vi.fn(), action: vi.fn(), addMember: vi.fn(), removeMember: vi.fn() } } }));
 const personal: LivingSpace = { id: 'private-9', scene_type: 'home', mode: 'private', companion_id: '9', revision: 2, observed_at: 1, items: [], can_undo: false };
 const shared: SpaceSummary = { id: 'shared-1', scene_type: 'home', mode: 'shared', companion_id: null, revision: 3, members: [{ companion_id: '9', name: '果果' }] };
 const characters: Character[] = [9, 10, 11].map(id => ({ id, name: '果果', persona: '活泼', opening_line: '你好', image_path: null, status: id === 11 ? 'failed' : 'ready', created_at: '' }));
@@ -142,6 +144,8 @@ it('shows only members actually living in a shared room and never moves one on v
   location = shared.id; nav.params.spaceId = shared.id;
   render(<ScenePage />);
   await screen.findByText(/小树 #10 · 还没来到这里/);
+  expect(screen.queryByText('平面庭院')).toBeNull();
+  expect(screen.getByLabelText('午后小院')).toContainElement(screen.getByRole('link',{name:'和果果说话'}));
   expect(screen.getAllByRole('link', { name: '和果果说话' })).toHaveLength(1);
   expect(screen.queryByRole('link', { name: '和小树说话' })).not.toBeInTheDocument();
   expect(api.living.setLocation).not.toHaveBeenCalled();
@@ -169,4 +173,53 @@ it('does not continue a pending move after leaving the page', async () => {
   view.unmount(); finish(null);
   await Promise.resolve(); await Promise.resolve();
   expect(api.living.setLocation).not.toHaveBeenCalled(); expect(nav.push).not.toHaveBeenCalled();
+});
+
+it.each(['home','forest','desert'] as const)('keeps the selected %s across entry, return and reload',async type=>{
+  setToken('isolated-entry');
+  vi.mocked(api.sceneFavorite).mockResolvedValue(null);
+  vi.stubGlobal('WebGL2RenderingContext',class {});
+  const chosen:LivingSpace = {...personal, owner_id:'owner', id:'selected', scene_type:type,
+    resident_here:true, world:{activity:'observe',area:'outdoor'}};
+  const label={home:'家庭庭院',forest:'林间营地',desert:'沙漠绿洲'}[type];
+  spaces=[chosen]; location=null;
+  vi.doMock('@/lib/garden-first-person',()=>({startGarden:(_:unknown,read:unknown,events:{ready:()=>void})=>{
+    events.ready();return {stop:vi.fn(),dispose:vi.fn()};
+  }}));
+  try {
+    const picker=render(<ScenePicker/>);
+    const card=within(await screen.findByRole('article',{name:label}));
+    fireEvent.click(card.getByRole('button',{name:/进去看看/}));
+    const url='/companions/9/scenes/'+type+'/selected';
+    await waitFor(()=>expect(nav.push).toHaveBeenCalledWith(url));
+    picker.unmount();
+    expect(await yardDestination(9,()=>true)).toBe(url);
+    nav.params={id:'9',type,spaceId:'selected'};
+    for (const hash of ['', '#yard']) {
+      window.history.replaceState(null,'',url+hash);
+      const view=render(<ScenePage/>);
+      if(type==='home'){
+        expect(await screen.findByRole('button',{name:'布置小院'})).toBeVisible();
+        expect(screen.getAllByLabelText('午后小院')).toHaveLength(1);
+        expect(screen.queryByText('去午后小院')).toBeNull();
+        expect(screen.queryByLabelText('伙伴的立体住处')).toBeNull();
+        expect(screen.queryByRole('group',{name:'场景'})).toBeNull();
+        expect(screen.getByLabelText('和在场伙伴聊天')).toHaveTextContent('果果');
+      } else {
+        expect(await screen.findByLabelText('伙伴的立体住处')).toBeVisible();
+        expect(screen.queryByLabelText('午后小院')).toBeNull();
+        expect(screen.getByRole('button',{name:'布置与照料'})).toBeVisible();
+      }
+      view.unmount();
+    }
+    expect(api.living.space).toHaveBeenLastCalledWith('selected');
+    expect(api.living.setLocation).toHaveBeenCalledTimes(1);
+    expect(api.living.create).not.toHaveBeenCalled();
+    expect(api.living.action).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState(null,'','/');
+    vi.doUnmock('@/lib/garden-first-person');
+    vi.unstubAllGlobals();
+    clearToken();
+  }
 });

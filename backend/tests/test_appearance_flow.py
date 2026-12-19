@@ -31,6 +31,8 @@ def test_image_prompt_turns_three_features_into_a_character():
     prompt = image_prompt('杯子', '小咖', salient_features='乳白、瓷质光泽、杯口泡沫',
                           body_parts='把手是手臂', pose='双手捧肚子', archetype='小龙宝宝', action='向前跑')
     assert '一只小龙宝宝' in prompt and '全身入镜' in prompt and '正在向前跑' in prompt
+    assert '双脚轮廓彼此分开' in prompt and '光效和粒子避开外轮廓' in prompt
+    assert '身体边缘与背景颜色有明显区别' in prompt and '脚下无大片投影' in prompt
     assert '乳白、瓷质光泽、杯口泡沫' in prompt and '必须拆开，长成这只生物身体的一部分' in prompt
     assert '不能把「杯子」当成帽子、耳机、手里的东西或鞋子' in prompt and '也不能坐在里面' in prompt
     assert '把手是手臂' not in prompt and '双手捧肚子' not in prompt
@@ -177,6 +179,7 @@ with SessionLocal() as db:
     assert restored['features'] == restored['brief']['visual_features'] == '粉色，白色圆点'
     assert restored['brief']['style_id'] == STYLE_ID
     assert restored['brief']['version'] == BRIEF_VERSION
+    assert restored['brief']['biped'] == result['biped']
 
 
 def test_other_account_cannot_read_or_overwrite_features(client, png_header, monkeypatch):

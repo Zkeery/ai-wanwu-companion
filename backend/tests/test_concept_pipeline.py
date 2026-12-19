@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from uuid import uuid4
 from pathlib import Path
 
 import httpx
@@ -20,7 +21,7 @@ from app.services.parsers import ParseError, parse_recognize
 CONCEPT = {'name': '点点', 'persona': '安静害羞', 'opening_line': '你好，我是点点。', 'appearance_description': '粉色圆杯身体，白色圆点，弯把手当小耳朵，害羞地挥手。'}
 
 
-def setup_provider(monkeypatch, tmp_path, png_header, *, missing=False, fail_image=False):
+def setup_provider(monkeypatch, tmp_path, png_header, *, missing=False, fail_image=False, candidates=None):
     settings = Settings(_env_file=None, model_api_key='synthetic-concept-key', model_base_url='https://local.invalid/v1', model_max_retries=0, upload_dir=str(tmp_path))
     calls = []
     pending_failure = [fail_image]
@@ -38,7 +39,7 @@ def setup_provider(monkeypatch, tmp_path, png_header, *, missing=False, fail_ima
             assert payload['messages'][0]['content'][1]['image_url']['url'].startswith('data:image/')
             obj = {'label': '杯子', 'visual_features': '粉色杯身与白色圆点'}
             if not missing: obj['concept'] = CONCEPT
-            content = json.dumps([obj])
+            content = json.dumps(candidates if candidates is not None else [obj])
         elif payload['messages'][0]['content'].startswith('为角色写一句开场白'):
             calls.append(('opening', payload))
             content = '你好，我是点点。'
@@ -61,6 +62,62 @@ def upload(client, png_header):
 def generate(client, oid, parse_sse, **fields):
     events = parse_sse(client.post('/api/v1/characters', json={'object_id': oid, **fields}).text)
     return events[-1]
+
+
+@pytest.mark.parametrize('index,answer', [(0, '书'), (1, '热的')])
+def test_pick_only_designs_confirmed_object(client, png_header, monkeypatch, tmp_path, parse_sse, index, answer):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), 'generation_quota_enabled', True)
+    options = [
+        {'label': '台灯', 'visual_features': '浅黄色灯罩', 'concept': CONCEPT},
+        {'label': '水杯', 'visual_features': '浅蓝色杯身'},
+    ]
+    calls = setup_provider(monkeypatch, tmp_path, png_header, candidates=options)
+    files = {'file': ('desk.png', png_header, 'image/png')}
+    headers = {'Idempotency-Key': str(uuid4())}
+    data = {'choose_object': 'true'}
+    photos = '/api/v1/photos'
+    root = '/api/v1/characters'
+    assert client.post(photos, data={**data, 'theme_id': 'fruit'}, files=files).status_code == 422
+    photo = client.post(photos, data=data, files=files, headers=headers).json()
+    assert client.post(photos, data=data, files=files, headers=headers).json() == photo
+    assert client.post(photos, files=files, headers=headers).status_code == 409
+    assert [kind for kind, _ in calls] == ['vision']
+    prompt = calls[0][1]['messages'][0]['content'][0]['text']
+    assert 'visual_features' in prompt and 'body_parts' not in prompt and STYLE_GUIDANCE not in prompt
+    assert client.get(root + '/generation-credits').json()['available'] == 5
+    selected = photo['objects'][index]
+    with SessionLocal() as db:
+        assert all(db.get(Object, o['id']).character_concept_json is None for o in photo['objects'])
+    event, result = generate(client, selected['id'], parse_sse)
+    assert event == 'done' and result['name'] == '新构思' and answer in result['opening_replies']
+    assert [kind for kind, _ in calls] == ['vision', 'concept', 'image']
+    for prompt in (calls[1][1]['messages'][0]['content'], calls[2][1]['prompt']):
+        assert selected['label'] in prompt and selected['visual_features'] in prompt
+        assert options[1 - index]['visual_features'] not in prompt
+    assert client.get(f"{root}/by-object/{selected['id']}").json() == result
+    assert client.post(root, json={'object_id': selected['id']}).status_code == 409
+    assert client.get(root + '/generation-credits').json()['available'] == 4
+    assert len(calls) == 3
+
+
+def test_pick_retry_preserves_corrected_facts_and_charges_once(client, png_header, monkeypatch, tmp_path, parse_sse):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), 'generation_quota_enabled', True)
+    calls = setup_provider(monkeypatch, tmp_path, png_header, fail_image=True,
+                           candidates=[{'label': '台灯'}, {'label': '花瓶'}])
+    photo = client.post('/api/v1/photos', data={'choose_object': 'true'},
+                        files={'file': ('desk.png', png_header, 'image/png')}).json()
+    oid = photo['objects'][1]['id']
+    facts = {'label': '水杯', 'visual_features': '蓝色杯身'}
+    event, failure = generate(client, oid, parse_sse, **facts)
+    assert event == 'error' and failure['status'] == 'failed'
+    assert client.get('/api/v1/characters/generation-credits').json()['available'] == 5
+    event, result = generate(client, oid, parse_sse, **facts)
+    assert event == 'done' and '热的' in result['opening_replies']
+    assert [kind for kind, _ in calls] == ['vision', 'concept', 'image', 'image']
+    assert '蓝色杯身' in calls[-1][1]['prompt'] and '花瓶' not in calls[-1][1]['prompt']
+    assert client.get('/api/v1/characters/generation-credits').json()['available'] == 4
 
 
 def test_unedited_photo_is_two_calls_with_text_only_image_input(client, png_header, monkeypatch, tmp_path, parse_sse):

@@ -1,4 +1,4 @@
-import { array, object, parseAuthUser, parseCharacter, parseCharacterOverview, parseLivingSpace, parseMemory, parseMessage, parseScene, parseSpaceSummary, type SceneAction, type SpaceMember } from './contracts';
+import { array, object, parseAuthUser, parseCharacter, parseCharacterOverview, parseLivingSpace, parseMemory, parseObjectStory, parseMessage, parseScene, parseSpaceSummary, type SceneAction, type SpaceMember } from './contracts';
 import { authHeaders, expireSession, getToken } from './auth';
 import { appFetch as fetch } from './base-path';
 import { parseThemes } from './themes';
@@ -74,12 +74,29 @@ export const api = {
     return { status: r.status as 'ready' | 'generating' | 'failed' | 'deleted', character: r.character == null ? null : parseCharacter(r.character) };
   },
   messages: async (id: number, signal?: AbortSignal) => array(await request(`/characters/${id}/messages`, { signal }), parseMessage),
+  sceneFavorite: async (id: number, spaceId: string, signal: AbortSignal) => {
+    const line = await request(`/characters/${id}/scene-favorite?space_id=${encodeURIComponent(spaceId)}`, { signal });
+    return line == null ? null : parseMessage(line);
+  },
+  setFavorite: async (id: number, messageId: number, createdAt: string, starred: boolean, signal: AbortSignal) =>
+    parseMessage(await request(`/characters/${id}/messages/${messageId}/favorite`, {
+      method: 'PUT', body: JSON.stringify({ created_at: createdAt, starred }), signal,
+    })),
   chatRequest: async (id: number, key: string) => {
     const result = object(await request(`/characters/${id}/chat/requests/${encodeURIComponent(key)}`));
     if (!['running', 'completed', 'failed', 'untracked'].includes(String(result.status))) throw new Error('聊天状态无法确认，请稍后核对');
     return result.status as 'running' | 'completed' | 'failed' | 'untracked';
   },
   memories: async (id: number, signal?: AbortSignal) => array(await request(`/characters/${id}/memories`, { signal }), parseMemory),
+  objectStory: async (id: number, signal: AbortSignal) =>
+    parseObjectStory(await request(`/characters/${id}/object-story`, { signal })),
+  saveObjectStory: async (id: number, content: string, revision: string, signal: AbortSignal) =>
+    parseObjectStory(await request(`/characters/${id}/object-story`, {
+      method: 'PUT', body: JSON.stringify({ content, expected_revision: revision }), signal,
+    })),
+  deleteObjectStory: async (id: number, revision: string, signal: AbortSignal) =>
+    parseObjectStory(await request(`/characters/${id}/object-story?expected_revision=${encodeURIComponent(revision)}`,
+      { method: 'DELETE', signal })),
   scene: async (id: number, signal?: AbortSignal) => parseScene(await request(`/characters/${id}/scene`, { signal })),
   courtyardFigure: async (id: number, signal?: AbortSignal) => {
     const body = object(await request(`/characters/${id}/courtyard-figure`, { signal }));
@@ -98,6 +115,15 @@ export const api = {
   deleteMemory: async (id: number) => request(`/memories/${id}`, { method: 'DELETE' }),
   // 多场景
   living: {
+    deskPair: async (spaceId: string, signal: AbortSignal) => {
+      const value = await request(`/living/spaces/${encodeURIComponent(spaceId)}/desk-pair`, { signal });
+      if (value === null) return null;
+      const { lamp_id: lamp, cup_id: cup, version } = object(value);
+      if (typeof lamp !== 'number' || !Number.isSafeInteger(lamp) || lamp < 1 ||
+          typeof cup !== 'number' || !Number.isSafeInteger(cup) || cup < 1 || cup === lamp ||
+          typeof version !== 'string' || !version) throw new Error('暂时无法核对书桌角的伙伴');
+      return { lamp, cup, version };
+    },
     spaces: async (signal?: AbortSignal) => array(await request('/living/spaces', { signal }), parseSpaceSummary),
     create: async (sceneType: string, mode: string, companionId?: number) => parseLivingSpace(await request('/living/spaces', { method: 'POST', body: JSON.stringify({ scene_type: sceneType, mode, companion_id: companionId != null ? String(companionId) : null }) })),
     space: async (id: string, signal?: AbortSignal) => parseLivingSpace(await request(`/living/spaces/${id}`, { signal })),

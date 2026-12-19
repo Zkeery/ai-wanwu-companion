@@ -36,12 +36,12 @@ export default function PrivateLivingWorld({ space, companions, visible, readOnl
   const motion = useSyncExternalStore(subscribeView, motionAllowed, () => false);
   const token = useSyncExternalStore(subscribeSession, getToken, () => null);
   const [figures, setFigures] = useState<Record<number, 'pending' | 'ready' | 'failed' | 'absent' | 'unavailable'>>({});
-  const figureKey = companions.filter(companion => companion.status === 'ready' && companion.image_path).map(companion => companion.id).join(',');
+  const figureKey = companions.filter(companion => companion.status === 'ready' && !companion.biped && companion.image_path).map(companion => companion.id).join(',');
   const snapshot = useMemo(() => {
     const world = privateLivingWorld(space, companions, season);
     if (!world) return null;
     return { ...world, companions: world.companions.map(companion => {
-      const state = figures[companion.id];
+      const state = companion.avatar3d?.biped ? undefined : figures[companion.id];
       return state === 'pending' || state === 'ready' || state === 'failed' ? { ...companion, courtyard_figure: state } : companion;
     }) };
   }, [space, companions, season, figures]);
@@ -138,7 +138,7 @@ export default function PrivateLivingWorld({ space, companions, visible, readOnl
     {message && <p role="status">{message}</p>}
     {readOnly && <p>原布置仍保留，当前只能查看；伙伴回来后再安排活动。</p>}
     {!editing && visible && snapshot.companions.map(companion => {
-      const state = figures[companion.id];
+      const state = companion.avatar3d?.biped ? undefined : figures[companion.id];
       const detail = state === 'pending' ? '立体形象准备中，先用图片立牌陪你；准备好后会自动换成立体伙伴。'
         : state === 'failed' ? '立体形象暂未生成成功，先保留图片立牌，伙伴和住处仍可继续使用。'
         : state === 'absent' ? '暂时没有立体形象，先用图片立牌显示伙伴。'

@@ -8,6 +8,11 @@ function response(text: string, fragment = false) {
   return new Response(new ReadableStream({ start(controller) { if (fragment) for (const byte of bytes) controller.enqueue(new Uint8Array([byte])); else controller.enqueue(bytes); controller.close(); } }), { headers: { 'Content-Type': 'text/event-stream' } });
 }
 describe('SSE contract', () => {
+  it('retains the persisted user reference for immediate starring', async () => {
+    const user_ref = { id: 2, created_at: '2026-12-16T11:12:13.123456' };
+    const res = response('event: done\ndata: ' + JSON.stringify({ message, user_ref }) + '\n\n');
+    expect((await consumeChat(res, () => {})).userRef).toEqual(user_ref);
+  });
   it('handles split Chinese UTF-8, CRLF, comments and done', async () => {
     let output = '';
     const result = await consumeChat(response(': hello\r\n\r\nevent: chunk\r\ndata: {"delta":"你好"}\r\n\r\nevent: done\r\ndata: '+JSON.stringify({ message, proposal: { id: 'token', action: 'light_rain' } })+'\r\n\r\n', true), d => output += d);

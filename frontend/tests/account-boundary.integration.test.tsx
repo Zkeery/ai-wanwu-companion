@@ -49,7 +49,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal('fetch', vi.fn(() => { throw new Error('Unmocked fetch forbidden in boundary verification'); }));
   vi.mocked(api.auth.me).mockImplementation(async () => ({ id: getToken() === 'synthetic-account-A' ? 'A' : 'B', phone: '' }));
-  vi.mocked(api.generationCredits).mockResolvedValue({ enabled: true, available: 5 });
+  vi.mocked(api.generationCredits).mockResolvedValue({ scope: 'account', enabled: true, available: 5 });
   vi.mocked(creationApi.upload).mockResolvedValue(photo);
   vi.mocked(creationApi.photo).mockImplementation(async () => { if (getToken() !== 'synthetic-account-A') throw new ApiError('照片不存在', 404, 'not_found'); return photo; });
   vi.mocked(creationApi.byObject).mockResolvedValue(character);
@@ -86,7 +86,7 @@ it('F1: cross-tab account switch aborts a pending generation, ignores late A com
 });
 it('F2: a late old-account chat cannot enter B, while A recovers saved history and its newer unsent draft without a replay', async () => {
   let finish!: (value: Awaited<ReturnType<typeof sendChat>>) => void;
-  vi.mocked(sendChat).mockImplementation((_id, text, _signal, _delta) => {
+  vi.mocked(sendChat).mockImplementation((_id, text) => {
     reserveChat(301, text); return new Promise(resolve => { finish = resolve; });
   });
   render(<SessionRecovery><Companion id={301} /></SessionRecovery>);

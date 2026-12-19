@@ -5,12 +5,13 @@ import re
 import hashlib
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Header, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.api.model_availability import require_model_available
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import api_error
 from app.models.models import Object, Photo, PhotoRequest, User
@@ -81,9 +82,12 @@ def _validate_image(file: UploadFile) -> bytes:
 def upload_photo(file: UploadFile = File(...), db: Session = Depends(get_db),
                  user: User = Depends(get_current_user),
                  theme_id: str | None = Depends(theme_from_form),
+                 choose_object: bool = Form(False),
                  idempotency_key: str | None = Header(default=None),
                  x_generation_trace: str | None = Header(default=None)):
     validate_theme(theme_id)
+    if choose_object and theme_id is not None:
+        raise api_error(422, "invalid_theme", "只有自由创作支持自己挑物品")
     data = _validate_image(file)
     from app.services.guest_access import ensure_guest_recognition_room
     ensure_guest_recognition_room(db, user)
@@ -95,7 +99,8 @@ def upload_photo(file: UploadFile = File(...), db: Session = Depends(get_db),
             key = str(UUID(idempotency_key))
         except ValueError:
             raise api_error(400, "invalid_key", "请求标识无效")
-        digest = hashlib.sha256(data if theme_id is None else theme_id.encode() + b"\0" + data).hexdigest()
+        prefix = b"choose_object\0" if choose_object else (theme_id.encode() + b"\0" if theme_id else b"")
+        digest = hashlib.sha256(prefix + data).hexdigest()
         receipt = db.get(PhotoRequest, key)
         if receipt is None:
             receipt = PhotoRequest(id=key, owner_id=user.id, digest=digest, status="running")
@@ -112,9 +117,14 @@ def upload_photo(file: UploadFile = File(...), db: Session = Depends(get_db),
             if receipt.owner_id != user.id:
                 raise api_error(404, "not_found", "未找到这次识别，请重新选择照片")
             if receipt.digest != digest:
-                raise api_error(409, "key_conflict", "同一请求不能使用不同照片")
+                raise api_error(409, "key_conflict", "同一请求不能更换照片或创作方式")
             if receipt.status == "ready":
-                return _photo_out(db.get(Photo, receipt.photo_id))
+                saved = db.get(Photo, receipt.photo_id)
+                result = _photo_out(saved)
+                # A replay must not silently start a separate paid design request.
+                if not choose_object and get_settings().photo_persona_review_enabled and saved.objects:
+                    result.requires_review = not min(saved.objects, key=lambda obj: obj.id).character_concept_json
+                return result
             raise api_error(409, "recognition_" + receipt.status, "请先核对原识别结果")
         receipt = db.get(PhotoRequest, key)
     from app.services.daily_model_quota import guest_models
@@ -123,7 +133,9 @@ def upload_photo(file: UploadFile = File(...), db: Session = Depends(get_db),
     token = guest_models.set(True) if is_guest(user) else None
     try:
         try:
-            objects = timed_call("recognition", operation_id, ModelClient().recognize, normalized)
+            client = ModelClient()
+            recognize = client.recognize_candidates if choose_object else client.recognize
+            objects = timed_call("recognition", operation_id, recognize, normalized)
         except Exception as exc:
             details = record_failure("recognition_concept", operation_id, exc)
             if receipt:
@@ -141,13 +153,16 @@ def upload_photo(file: UploadFile = File(...), db: Session = Depends(get_db),
             db.flush()
             for obj in objects[:MAX_CANDIDATES]:
                 db.add(Object(photo_id=photo.id, label=obj.label, visual_features=obj.visual_features, category=obj.category,
-                              character_concept_json=save_concept(obj.label, obj.visual_features, obj.concept) if obj.concept else None))
+                              character_concept_json=save_concept(obj.label, obj.visual_features, obj.concept) if obj.concept and not choose_object else None))
             if receipt:
                 receipt.status = "ready"
                 receipt.photo_id = photo.id
             db.commit()
             db.refresh(photo)
-            return _photo_out(photo)
+            result = _photo_out(photo)
+            # Reopening a saved photo already requires a manual selection.
+            result.requires_review = not choose_object and objects[0].requires_review
+            return result
     finally:
         if token is not None:
             guest_models.reset(token)

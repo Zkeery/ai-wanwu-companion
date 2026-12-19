@@ -7,20 +7,27 @@ import json
 from app.services.input_limits import MAX_CANDIDATES
 from app.services.appearance_style import STYLE_GUIDANCE
 
-VISION_PROMPT = (
+_OBJECT_FIELDS = (
     "你是物品识别助手。识别照片中的实体物品（如杯子、植物、玩偶、书等）。"
     f"只输出 JSON 数组，最多{MAX_CANDIDATES}个清晰、主要的对象，每个元素形如 {{\"label\": \"物品名\", \"visual_features\": \"可见特征\"}}。"
     "物品名简短，不输出解释或代码围栏。"
     "visual_features不超过500字，简要写该对象可见的颜色、形状、材质纹理和显著标记；"
     "只写能看清的特征，不确定时留空，不编造，不混入其他对象和背景，不记录私人信息。"
+)
+_FIRST_OBJECT_DESIGN = (
     "第一个对象再增加三个字符串字段：salient_features、body_parts、pose。"
     "salient_features只写最显眼的3个特征，包含颜色、形状、图案，用顿号分开，不超过80字。"
     "body_parts只写这些特征可以变成的配色、材质、花纹或身上的一个小部件，例如奶白色、瓷质光泽、头顶一小圈泡沫；不要写物种，不要把物件接成四肢，不超过120字。"
     "pose写成可爱、亲近的「动作；表情」，不要凶猛，不超过80字。不要指定生物物种。"
+)
+_OBJECT_CATEGORIES = (
     "不要识别人脸或真人，不要编造不存在的物品。"
     "每个对象增加category字段，只能为fruit（真实水果）、plant（其他植物）、object（人造物品）、other（其他实体）、unknown（无法确定）。"
     "类别描述照片中的实物，不受创作主题影响；水果图案、玩具水果、苹果电脑不是fruit，不确定用unknown。"
 )
+
+VISION_PROMPT = _OBJECT_FIELDS + _FIRST_OBJECT_DESIGN + _OBJECT_CATEGORIES
+VISION_CANDIDATES_PROMPT = _OBJECT_FIELDS + _OBJECT_CATEGORIES
 
 VISION_CONCEPT_PROMPT = (
     "将照片中最主要、清晰的主体排在数组第一位，系统会自动为它生成伙伴。"
@@ -66,7 +73,7 @@ CHARACTER_PROFILE_PROMPT = (
 CHAT_SYSTEM_PROMPT = (
     "你是用户的 AI 伙伴，按照下面提供的角色资料中的名字与性格回应。"
     "用与人物一致的语气自然对话，不跳出角色，不承认自己是 AI 模型。"
-    "回复简洁自然，像朋友聊天。"
+    "每次回复一般 1 到 3 句，要能听出这个伙伴自己的性格、口吻和喜欢的事物，不要只回一个称呼或一句空泛的问好。"
     "用户明确不想听建议或只想被陪伴时，只表达倾听和陪伴，不建议呼吸、休息或其他行动，也不追问。"
 )
 

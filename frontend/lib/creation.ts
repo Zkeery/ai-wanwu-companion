@@ -6,8 +6,8 @@ import { MAX_CANDIDATES } from './input-limits';
 import { parseThemeId } from './themes';
 import { parseOrigin, type CreationOrigin } from './creation-origin';
 
-export type Photo = { id: number; status: string; theme_id?: string | null; objects: { id: number; label: string; visual_features?: string; category?: string }[] };
-export type Draft = { origin?: CreationOrigin | null; requestId: string; photoId?: number; objectId?: number; label?: string; visualFeatures?: string; themeId?: string | null; freeCreation?: boolean };
+export type Photo = { id: number; status: string; theme_id?: string | null; requires_review?: boolean; objects: { id: number; label: string; visual_features?: string; category?: string }[] };
+export type Draft = { origin?: CreationOrigin | null; requestId: string; photoId?: number; objectId?: number; label?: string; visualFeatures?: string; themeId?: string | null; freeCreation?: boolean; chooseObject?: boolean; requiresReview?: boolean };
 export const DRAFT_KEY = 'companion-creation-v1';
 function positiveId(value: unknown): number {
   if (!Number.isInteger(value) || (value as number) < 1) throw new Error('创建结果格式不正确');
@@ -24,19 +24,44 @@ export function parsePhoto(value: unknown): Photo {
     return { id: positiveId(o.id), label: o.label, ...(o.visual_features === undefined ? {} : { visual_features: o.visual_features as string }), ...(o.category === undefined ? {} : { category: o.category as string }) };
   });
   if (!objects.length) throw new Error('没有得到可选对象，请换一张物品或植物照片');
-  return { id: positiveId(p.id), status: p.status, objects: objects.slice(0, MAX_CANDIDATES), ...(p.theme_id == null ? {} : { theme_id: parseThemeId(p.theme_id) }) };
+  if (p.requires_review !== undefined && typeof p.requires_review !== 'boolean') throw new Error('物品确认状态格式不正确');
+  return { id: positiveId(p.id), status: p.status, objects: objects.slice(0, MAX_CANDIDATES),
+    ...(p.requires_review === true ? { requires_review: true } : {}),
+    ...(p.theme_id == null ? {} : { theme_id: parseThemeId(p.theme_id) }) };
 }
-export function readDraft(): Draft | null {
+// Keep the original slot readable for legacy receipts. Another account in
+// this tab uses its own slot, so it cannot resume or replace the first draft.
+export function draftKey(owner: string) {
+  const separate = DRAFT_KEY + ':' + owner;
+  if (sessionStorage.getItem(separate) !== null) return separate;
   const raw = sessionStorage.getItem(DRAFT_KEY);
+  if (!raw) return DRAFT_KEY;
+  const saved = object(JSON.parse(raw));
+  return saved.ownerId && saved.ownerId !== owner ? separate : DRAFT_KEY;
+}
+
+export function readDraft(key = DRAFT_KEY): Draft | null {
+  const raw = sessionStorage.getItem(key);
   if (!raw) return null;
   const d = object(JSON.parse(raw));
   if (typeof d.requestId !== 'string' || !/^[\da-f-]{36}$/i.test(d.requestId)) throw new Error('创建记录无法恢复，请重新选择照片');
   if (d.visualFeatures !== undefined && (typeof d.visualFeatures !== 'string' || d.visualFeatures.length > 500)) throw new Error('保存的照片特征无法恢复');
   if (d.freeCreation !== undefined && typeof d.freeCreation !== 'boolean') throw new Error('保存的创作方式无法恢复');
-  return { origin: parseOrigin(d.origin), requestId: d.requestId, photoId: d.photoId == null ? undefined : positiveId(d.photoId), objectId: d.objectId == null ? undefined : positiveId(d.objectId), label: typeof d.label === 'string' ? d.label : undefined, visualFeatures: d.visualFeatures as string | undefined, ...(d.themeId == null ? {} : { themeId: parseThemeId(d.themeId) }), ...(d.freeCreation === undefined ? {} : { freeCreation: d.freeCreation }) };
+  if (d.chooseObject !== undefined && typeof d.chooseObject !== 'boolean') throw new Error('保存的选物方式无法恢复');
+  return {
+    ...(d.chooseObject === true && d.themeId == null && !d.origin ? { chooseObject: true } : {}),
+    ...(d.requiresReview === true ? { requiresReview: true } : {}),
+    origin: parseOrigin(d.origin), requestId: d.requestId,
+    photoId: d.photoId == null ? undefined : positiveId(d.photoId),
+    objectId: d.objectId == null ? undefined : positiveId(d.objectId),
+    label: typeof d.label === 'string' ? d.label : undefined,
+    visualFeatures: d.visualFeatures as string | undefined,
+    ...(d.themeId == null ? {} : { themeId: parseThemeId(d.themeId) }),
+    ...(d.freeCreation === undefined ? {} : { freeCreation: d.freeCreation }),
+  };
 }
-export function writeDraft(draft: Draft) {
-  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)); }
+export function writeDraft(draft: Draft, key = DRAFT_KEY, ownerId?: string) {
+  try { sessionStorage.setItem(key, JSON.stringify({...draft, ownerId})); }
   catch { throw new Error('浏览器无法保存恢复记录，请允许本站使用会话存储后重试'); }
 }
 export function validatePhoto(file: File): string | null {
@@ -53,7 +78,13 @@ async function request(path: string, signal: AbortSignal, init: RequestInit = {}
 }
 export const creationApi = {
   correction: async (id: number, requestId: string, signal: AbortSignal) => parsePhoto(await request(`/photos/${id}/corrections`, signal, { method: 'POST', headers: { 'Idempotency-Key': requestId } })),
-  upload: async (file: File, requestId: string, signal: AbortSignal, themeId?: string | null, traceId?: string) => { const body = new FormData(); body.append('file', file); if (themeId) body.append('theme_id', themeId); return parsePhoto(await request('/photos', signal, { method: 'POST', body, headers: { 'Idempotency-Key': requestId, ...(traceId ? { 'X-Generation-Trace': traceId } : {}) } })); },
+  upload: async (file: File, requestId: string, signal: AbortSignal, themeId?: string | null, traceId?: string, chooseObject = false) => {
+    const body = new FormData();
+    body.append('file', file);
+    if (themeId) body.append('theme_id', themeId);
+    if (chooseObject) body.append('choose_object', 'true');
+    return parsePhoto(await request('/photos', signal, { method: 'POST', body, headers: { 'Idempotency-Key': requestId, ...(traceId ? { 'X-Generation-Trace': traceId } : {}) } }));
+  },
   photo: async (id: number, signal: AbortSignal) => parsePhoto(await request(`/photos/${id}`, signal)),
   receipt: async (key: string, signal: AbortSignal): Promise<{ status: 'running' | 'ready' | 'failed'; photo: Photo | null }> => {
     const r = object(await request(`/photos/requests/${encodeURIComponent(key)}`, signal));

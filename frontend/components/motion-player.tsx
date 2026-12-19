@@ -7,6 +7,7 @@ import PrivateImage from './private-image';
 import type { LoadedMotion } from '@/lib/private-motion';
 import type { Activity } from '@/lib/life-simulation';
 import type { ImageLoadStage } from '@/lib/private-images';
+import { operatorTools } from '@/lib/operator-tools';
 
 export type MotionAsset = { spriteUrl: string; backgroundUrl: string; frameWidth: number; frameHeight: number; frameCount: number; fps: number; videoUrl?: string; durationMs?: number; activity?: Activity };
 type Props = { staticSrc: string; name: string; asset?: MotionAsset; privateStatic?: boolean;
@@ -272,7 +273,7 @@ function Player({ staticSrc, name, asset: suppliedAsset, privateStatic, loadAsse
     <p role="status" aria-live="polite">{status}</p>
     {canPlay && <button type="button" aria-pressed={requested} onClick={e => { e.preventDefault(); e.stopPropagation(); if (playing) setPlaying(false); else startPlaying(); }}>{requested ? '停止动作' : activityLabel ? `看看${activityLabel}动作` : '跳个舞'}</button>}
     {(phase === 'failed' || staticFailed) && <button type="button" onClick={e => { e.preventDefault(); e.stopPropagation(); retry(); }}>{staticFailed ? '重新加载形象' : '重新加载动作'}</button>}
-    {!compact && phase === 'missing' && !staticFailed && loadAsset && <button type="button" onClick={e => { e.preventDefault(); e.stopPropagation(); retry(); }}>检查动作是否就绪</button>}
+    {operatorTools && !compact && phase === 'missing' && !staticFailed && loadAsset && <button type="button" onClick={e => { e.preventDefault(); e.stopPropagation(); retry(); }}>检查动作是否就绪</button>}
     </div>}
   </section>;
 }

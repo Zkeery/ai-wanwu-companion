@@ -28,6 +28,26 @@ export const HOME_MAHJONG_GAME_TILES: readonly string[] = Object.freeze([
 ]);
 const tileIndices = new Map(HOME_MAHJONG_GAME_TILES.map((tile, index) => [tile, index]));
 const PHASE_SECONDS = Object.freeze({ draw: 1, hold: 1.8, discard: .8, claim: 1.2, exchange: 2, dingque: 1.2, win: 1.2, ended: 1 });
+// Seat 0 is the optional local human. Commands are validated against the
+// current transition, and the old timed / autonomous API remains unchanged.
+export type TableMove = 'pass'|'win'|'pung'|'kong'|'chow'|SichuanSuit|
+  {discard:number}|{kong:number}|{exchange:number[]};
+export type TablePrompt = {
+  exchange?:boolean; suits?:readonly SichuanSuit[]; discards?:number[];
+  kongs?:number[]; actions?:('pass'|'win'|'pung'|'kong'|'chow')[];
+};
+function validMove(hand:number[],prompt:TablePrompt|null,move:TableMove):boolean{
+  if(!prompt)return false;
+  if(typeof move==='string')return [...prompt.actions??[],...prompt.suits??[]].some(v=>v===move);
+  if(!move || typeof move!=='object' || Object.keys(move).length!==1)return false;
+  if('discard' in move)return !!prompt.discards?.includes(move.discard);
+  if('kong' in move)return !!prompt.kongs?.includes(move.kong);
+  if(!prompt.exchange || !Array.isArray(move.exchange) || move.exchange.length!==3)return false;
+  const counts=countsOf(hand);
+  return move.exchange.every(tile=>Number.isInteger(tile) && tile>=0 && tile<27 &&
+    Math.floor(tile/9)===Math.floor(move.exchange[0]/9) && --counts[tile]>=0);
+}
+
 type Meld = { kind: 'chow' | 'pung' | 'kong'; concealed?: boolean; tiles: number[] };
 type Player = { actorId: number; seatId: string; hand: number[]; melds: Meld[]; discards: number[] };
 function parseTiles(input: readonly string[]): number[] | null {
@@ -86,6 +106,14 @@ function handWins(player: Player, extra?: number) {
   return isHomeMahjongWinningHand((extra === undefined ? player.hand : [...player.hand, extra]).map(tile => HOME_MAHJONG_GAME_TILES[tile]), player.melds.length);
 }
 function removeTiles(hand: number[], tile: number, count: number) { for (let n = 0; n < count; n++) { const at = hand.indexOf(tile); if (at < 0) throw new Error('麻将内部牌数不一致'); hand.splice(at, 1); } }
+function availableKongs(player:Player,remaining:number){
+  if(!remaining)return [];
+  const tiles=countsOf(player.hand).flatMap((count,tile)=>count===4 && player.melds.length<4?[tile]:[]);
+  for(const meld of player.melds)
+    if(meld.kind==='pung' && player.hand.includes(meld.tiles[0]))tiles.push(meld.tiles[0]);
+  return tiles;
+}
+
 function createBasicHomeMahjongGame(options: HomeMahjongGameOptions = {}) {
   if (options.random !== undefined && typeof options.random !== 'function') throw new TypeError('random必须为本地函数');
   const random = options.random ?? Math.random, preset = options.preset === undefined ? null : validatePreset(options.preset);
@@ -153,16 +181,16 @@ function createBasicHomeMahjongGame(options: HomeMahjongGameOptions = {}) {
     }
     return null;
   }
-  function claimDiscard() {
+  function claimDiscard(move?:TableMove) {
     if (!discard) { turn = (turn + 1) % 4; nextPhase('draw'); return null; }
     const { tile, from } = discard, order = [1, 2, 3].map(distance => (from + distance) % 4);
-    const winner = order.find(index => handWins(players[index], tile));
+    const winner = order.find(index => (index!==0 || !move || move==='win') && handWins(players[index], tile));
     if (winner !== undefined) {
       players[from].discards.pop(); players[winner].hand.push(tile); players[winner].hand.sort((a, b) => a - b); turn = winner; discard = null;
       status = 'won'; nextPhase('ended'); return emit('win', winner, tile, '胡', { fromActorId: players[from].actorId });
     }
-    const kong = wall.length > 0 ? order.find(index => players[index].melds.length < 4 && countsOf(players[index].hand)[tile] >= 3) : undefined;
-    const pung = kong === undefined ? order.find(index => players[index].melds.length < 4 && countsOf(players[index].hand)[tile] >= 2) : undefined;
+    const kong = wall.length > 0 ? order.find(index => players[index].melds.length < 4 && countsOf(players[index].hand)[tile] >= 3 && (index!==0 || !move || move==='kong')) : undefined;
+    const pung = kong === undefined ? order.find(index => players[index].melds.length < 4 && countsOf(players[index].hand)[tile] >= 2 && (index!==0 || !move || move==='pung')) : undefined;
     const claimant = kong ?? pung;
     if (claimant !== undefined) {
       const isKong = kong !== undefined; players[from].discards.pop(); removeTiles(players[claimant].hand, tile, isKong ? 3 : 2);
@@ -170,7 +198,7 @@ function createBasicHomeMahjongGame(options: HomeMahjongGameOptions = {}) {
       turn = claimant; discard = null; supplement = isKong; lastDrawnTile = null; lastDrawAfterKong = false; holdReason = 'pung';
       nextPhase(isKong ? 'draw' : 'hold'); return emit(isKong ? 'kong' : 'pung', claimant, tile, isKong ? '杠' : '碰', { fromActorId: players[from].actorId });
     }
-    const next = (from + 1) % 4, partners = chowPartners(players[next], tile);
+    const next = (from + 1) % 4, partners = next===0 && move && move!=='chow'?null:chowPartners(players[next], tile);
     if (partners) {
       players[from].discards.pop(); for (const partner of partners) removeTiles(players[next].hand, partner, 1);
       players[next].melds.push({ kind: 'chow', tiles: [...partners, tile].sort((a, b) => a - b) });
@@ -179,7 +207,7 @@ function createBasicHomeMahjongGame(options: HomeMahjongGameOptions = {}) {
     }
     turn = next; discard = null; lastDrawnTile = null; lastDrawAfterKong = false; nextPhase('draw'); return null;
   }
-  function advance(): HomeMahjongGameEvent | null {
+  function advance(move?:TableMove): HomeMahjongGameEvent | null {
     const player = players[turn];
     if (phase === 'draw') {
       const afterKong = supplement, tile = afterKong ? wall.pop() : wall.shift();
@@ -188,9 +216,9 @@ function createBasicHomeMahjongGame(options: HomeMahjongGameOptions = {}) {
       return emit('draw', turn, tile, HOME_MAHJONG_GAME_TILES[tile], lastDrawAfterKong ? { afterKong: true } : {});
     }
     if (phase === 'hold') {
-      if (holdReason === 'draw' && handWins(player)) { status = 'won'; nextPhase('ended');
+      if ((!move || move==='win') && holdReason === 'draw' && handWins(player)) { status = 'won'; nextPhase('ended');
         return emit('win', turn, lastDrawnTile, lastDrawAfterKong ? '杠上花' : '自摸', lastDrawAfterKong ? { afterKong: true } : {}); }
-      const added = wall.length > 0 ? player.melds.find(meld => meld.kind === 'pung' && player.hand.includes(meld.tiles[0])) : undefined;
+      const added = wall.length > 0 ? player.melds.find(meld => (!move || (typeof move==='object' && 'kong' in move && move.kong===meld.tiles[0])) && meld.kind === 'pung' && player.hand.includes(meld.tiles[0])) : undefined;
       if (added) {
         const tile = added.tiles[0], declarer = turn;
         const robbedBy = [1, 2, 3].map(distance => (declarer + distance) % 4).find(index => handWins(players[index], tile));
@@ -204,14 +232,14 @@ function createBasicHomeMahjongGame(options: HomeMahjongGameOptions = {}) {
         removeTiles(player.hand, tile, 1); added.kind = 'kong'; added.tiles.push(tile); supplement = true;
         lastDrawnTile = null; lastDrawAfterKong = false; nextPhase('draw'); return emit('kong', turn, tile, '杠');
       }
-      const quad = wall.length > 0 && player.melds.length < 4 ? countsOf(player.hand).findIndex(count => count === 4) : -1;
+      const quad = wall.length > 0 && player.melds.length < 4 ? countsOf(player.hand).findIndex((count,tile) => count === 4 && (!move || (typeof move==='object' && 'kong' in move && move.kong===tile))) : -1;
       if (quad >= 0) { removeTiles(player.hand, quad, 4); player.melds.push({ kind: 'kong', concealed: true, tiles: Array(4).fill(quad) }); supplement = true;
         lastDrawnTile = null; lastDrawAfterKong = false; nextPhase('draw'); return emit('kong', turn, quad, '杠'); }
-      const tile = chooseDiscard(player.hand); removeTiles(player.hand, tile, 1); player.discards.push(tile); discard = { tile, from: turn }; nextPhase('discard');
+      const tile = typeof move==='object' && 'discard' in move?move.discard:chooseDiscard(player.hand); removeTiles(player.hand, tile, 1); player.discards.push(tile); discard = { tile, from: turn }; nextPhase('discard');
       return emit('discard', turn, tile, HOME_MAHJONG_GAME_TILES[tile]);
     }
     if (phase === 'discard') { nextPhase('claim'); return null; }
-    if (phase === 'claim') return claimDiscard();
+    if (phase === 'claim') return claimDiscard(move);
     return null;
   }
   function step(input: HomeMahjongGameStep): Readonly<{ snapshot: HomeMahjongGameSnapshot; event: HomeMahjongGameEvent | null }> {
@@ -232,7 +260,33 @@ function createBasicHomeMahjongGame(options: HomeMahjongGameOptions = {}) {
     if (phaseElapsed + 1e-9 >= PHASE_SECONDS[phase]) { event = advance(); revision++; }
     publish(); return Object.freeze({ snapshot: current, event });
   }
-  return { step, getSnapshot: () => current, reset() { if (!disposed) resetState(); }, dispose() { disposed = true; lastElapsed = null; } };
+  function prompt(): TablePrompt|null {
+    if(status!=='playing')return null;
+    const me=players[0];
+    if(phase==='hold' && turn===0){
+      const win=holdReason==='draw' && handWins(me);
+      return {discards:me.hand.slice(),kongs:availableKongs(me,wall.length),actions:win?['win']:[]};
+    }
+    if(phase==='claim' && discard && discard.from!==0){
+      const {tile,from}=discard;
+      const actions:NonNullable<TablePrompt['actions']>=[];
+      if(handWins(me,tile))actions.push('win');
+      if(me.melds.length<4 && countsOf(me.hand)[tile]>=2){
+        actions.push('pung');
+        if(wall.length && countsOf(me.hand)[tile]>=3)actions.push('kong');
+      }
+      if(from===3 && chowPartners(me,tile))actions.push('chow');
+      if(actions.length)return {actions:[...actions,'pass']};
+    }
+    return null;
+  }
+  function next(move?:TableMove){
+    if(disposed || status!=='playing' || (move!==undefined && !validMove(players[0].hand,prompt(),move)))throw Error('请按当前牌面操作');
+    const event=advance(move);
+    revision++;
+    return {snapshot:publish(),event};
+  }
+  return { step, prompt, next, getSnapshot: () => current, reset() { if (!disposed) resetState(); }, dispose() { disposed = true; lastElapsed = null; } };
 }
 
 const SICHUAN_SUITS: readonly SichuanSuit[] = ['万', '筒', '条'];
@@ -345,8 +399,9 @@ function createSichuanHomeMahjongGame(options: HomeMahjongGameOptions) {
     for (const entry of kongLedger) if (!entry.refunded && notReady.includes(entry.to)) { transfer(entry.to, entry.from, entry.points, 'kong-refund'); entry.refunded = true; }
     settlement = Object.freeze({ reason: 'wall-exhausted', readyActorIds: Object.freeze(ready.map(index => players[index].actorId)), flowerPigActorIds: Object.freeze(pigs.map(index => players[index].actorId)) });
   }
-  function performExchange() {
-    const outgoing = players.map(player => {
+  function performExchange(move?:TableMove) {
+    const outgoing = players.map((player,i) => {
+      if(i===0 && typeof move==='object' && 'exchange' in move)return move.exchange;
       const counts = SICHUAN_SUITS.map((_, suit) => player.hand.filter(tile => Math.floor(tile / 9) === suit).length);
       const suit = counts.map((count, index) => ({ count, index })).filter(item => item.count >= 3).sort((a, b) => a.count - b.count || a.index - b.index)[0].index;
       return player.hand.filter(tile => Math.floor(tile / 9) === suit).slice(0, 3);
@@ -355,11 +410,12 @@ function createSichuanHomeMahjongGame(options: HomeMahjongGameOptions) {
     for (let giver = 0; giver < 4; giver++) players[(giver + exchangeDirection) % 4].hand.push(...outgoing[giver]);
     for (const player of players) player.hand.sort((a, b) => a - b); nextPhase('dingque');
   }
-  function declareMissing() {
+  function declareMissing(move?:TableMove) {
     for (const player of players) {
       const counts = SICHUAN_SUITS.map((suit, index) => ({ suit, count: player.hand.filter(tile => Math.floor(tile / 9) === index).length, index }));
       player.missingSuit = counts.sort((a, b) => a.count - b.count || a.index - b.index)[0].suit;
     }
+    if(move==='万' || move==='筒' || move==='条')players[0].missingSuit=move;
     turn = dealer; holdFromDraw = true; nextPhase('hold');
   }
   function chooseDiscard(player: SichuanPlayer) {
@@ -373,14 +429,14 @@ function createSichuanHomeMahjongGame(options: HomeMahjongGameOptions) {
     const max = Math.max(...scores.values()), choices = [...scores].filter(([, value]) => value === max).map(([tile]) => tile).sort((a, b) => a - b);
     return choices[choices.length > 1 ? randomIndex(choices.length) : 0];
   }
-  function claimDiscard() {
+  function claimDiscard(move?:TableMove) {
     const pending = discard;
     if (!pending) { const next = nextActive(turn); if (next !== null) turn = next; nextPhase('draw'); return null; }
     const order = activeOthers(pending.from);
-    const winners = order.flatMap(index => { const score = winScore(index, pending.tile, { kongDiscard: pending.kongDiscard, lastTile: pending.lastTile, earthly: pending.earthly }); return score ? [{ index, points: score.points }] : []; });
+    const winners = order.flatMap(index => { const score = index===0 && move && move!=='win'?null:winScore(index, pending.tile, { kongDiscard: pending.kongDiscard, lastTile: pending.lastTile, earthly: pending.earthly }); return score ? [{ index, points: score.points }] : []; });
     if (winners.length) return queueWinners(winners, pending.tile, pending.from, 'discard');
-    const kong = wall.length > 0 ? order.find(index => !isMissing(players[index], pending.tile) && players[index].melds.length < 4 && countsOf(players[index].hand)[pending.tile] >= 3) : undefined;
-    const pung = kong === undefined ? order.find(index => !isMissing(players[index], pending.tile) && players[index].melds.length < 4 && countsOf(players[index].hand)[pending.tile] >= 2) : undefined;
+    const kong = wall.length > 0 ? order.find(index => !isMissing(players[index], pending.tile) && players[index].melds.length < 4 && countsOf(players[index].hand)[pending.tile] >= 3 && (index!==0 || !move || move==='kong')) : undefined;
+    const pung = kong === undefined ? order.find(index => !isMissing(players[index], pending.tile) && players[index].melds.length < 4 && countsOf(players[index].hand)[pending.tile] >= 2 && (index!==0 || !move || move==='pung')) : undefined;
     const claimant = kong ?? pung;
     if (claimant !== undefined) {
       const isKong = kong !== undefined; players[pending.from].discards.pop(); removeTiles(players[claimant].hand, pending.tile, isKong ? 3 : 2);
@@ -391,9 +447,9 @@ function createSichuanHomeMahjongGame(options: HomeMahjongGameOptions) {
     }
     const next = nextActive(pending.from); if (next !== null) turn = next; discard = null; lastDrawnTile = null; lastDrawAfterKong = lastDrawWasLastTile = false; nextPhase('draw'); return null;
   }
-  function advance(): HomeMahjongGameEvent | null {
-    if (phase === 'exchange') { performExchange(); return null; }
-    if (phase === 'dingque') { declareMissing(); return null; }
+  function advance(move?:TableMove): HomeMahjongGameEvent | null {
+    if (phase === 'exchange') { performExchange(move); return null; }
+    if (phase === 'dingque') { declareMissing(move); return null; }
     if (phase === 'win') {
       const pending = pendingWins.shift();
       if (pending) { turn = pending.actor; nextPhase('win'); return emit('win', pending.actor, pending.tile, pending.text, pending.metadata); }
@@ -412,8 +468,8 @@ function createSichuanHomeMahjongGame(options: HomeMahjongGameOptions) {
     if (phase === 'hold') {
       const score = holdFromDraw ? winScore(turn, null, { selfDraw: true, afterKong: lastDrawAfterKong, lastTile: lastDrawWasLastTile,
         heavenly: turn === dealer && discardCount === 0 && !anyMeld }) : null;
-      if (score) return queueWinners([{ index: turn, points: score.points }], lastDrawnTile, turn, 'self', lastDrawAfterKong);
-      const added = holdFromDraw && wall.length > 0 ? player.melds.find(meld => meld.kind === 'pung' && !isMissing(player, meld.tiles[0]) && player.hand.includes(meld.tiles[0])) : undefined;
+      if ((!move || move==='win') && score) return queueWinners([{ index: turn, points: score.points }], lastDrawnTile, turn, 'self', lastDrawAfterKong);
+      const added = holdFromDraw && wall.length > 0 ? player.melds.find(meld => (!move || (typeof move==='object' && 'kong' in move && move.kong===meld.tiles[0])) && meld.kind === 'pung' && !isMissing(player, meld.tiles[0]) && player.hand.includes(meld.tiles[0])) : undefined;
       if (added) {
         const tile = added.tiles[0], from = turn;
         const winners = activeOthers(from).flatMap(index => { const result = winScore(index, tile, { robbedKong: true, lastTile: lastDrawWasLastTile }); return result ? [{ index, points: result.points }] : []; });
@@ -422,18 +478,18 @@ function createSichuanHomeMahjongGame(options: HomeMahjongGameOptions) {
         for (const other of activeOthers(turn)) transfer(other, turn, 1, 'added-kong');
         supplement = true; lastDrawnTile = null; lastDrawAfterKong = lastDrawWasLastTile = false; nextPhase('draw'); return emit('kong', turn, tile, '杠');
       }
-      const quad = holdFromDraw && wall.length > 0 && player.melds.length < 4 ? countsOf(player.hand).findIndex((count, tile) => count === 4 && !isMissing(player, tile)) : -1;
+      const quad = holdFromDraw && wall.length > 0 && player.melds.length < 4 ? countsOf(player.hand).findIndex((count, tile) => count === 4 && !isMissing(player, tile) && (!move || (typeof move==='object' && 'kong' in move && move.kong===tile))) : -1;
       if (quad >= 0) {
         removeTiles(player.hand, quad, 4); player.melds.push({ kind: 'kong', concealed: true, tiles: Array(4).fill(quad) }); anyMeld = true;
         for (const other of activeOthers(turn)) transfer(other, turn, 2, 'concealed-kong');
         supplement = true; lastDrawnTile = null; lastDrawAfterKong = lastDrawWasLastTile = false; nextPhase('draw'); return emit('kong', turn, quad, '杠');
       }
-      const tile = chooseDiscard(player); removeTiles(player.hand, tile, 1); player.discards.push(tile);
+      const tile = typeof move==='object' && 'discard' in move?move.discard:chooseDiscard(player); removeTiles(player.hand, tile, 1); player.discards.push(tile);
       discard = { tile, from: turn, kongDiscard: lastDrawAfterKong, lastTile: lastDrawWasLastTile, earthly: discardCount === 0 && turn === dealer && !anyMeld };
       discardCount++; nextPhase('discard'); return emit('discard', turn, tile, HOME_MAHJONG_GAME_TILES[tile]);
     }
     if (phase === 'discard') { nextPhase('claim'); return null; }
-    if (phase === 'claim') return claimDiscard(); return null;
+    if (phase === 'claim') return claimDiscard(move); return null;
   }
   function step(input: HomeMahjongGameStep): Readonly<{ snapshot: HomeMahjongGameSnapshot; event: HomeMahjongGameEvent | null }> {
     if (disposed) return Object.freeze({ snapshot: current, event: null });
@@ -448,7 +504,37 @@ function createSichuanHomeMahjongGame(options: HomeMahjongGameOptions) {
     phaseElapsed += Math.min(.1, input.elapsed - before); let event: HomeMahjongGameEvent | null = null;
     if (phaseElapsed + 1e-9 >= PHASE_SECONDS[phase]) { event = advance(); revision++; } publish(); return Object.freeze({ snapshot: current, event });
   }
-  return { step, getSnapshot: () => current, reset() { if (!disposed) resetState(); }, dispose() { disposed = true; lastElapsed = null; } };
+  function prompt(): TablePrompt|null {
+    if(status!=='playing' || players[0].won)return null;
+    const me=players[0];
+    if(phase==='exchange')return {exchange:true};
+    if(phase==='dingque')return {suits:SICHUAN_SUITS};
+    if(phase==='hold' && turn===0){
+      const win=holdFromDraw && winScore(0,null,{selfDraw:true,afterKong:lastDrawAfterKong,
+        lastTile:lastDrawWasLastTile,heavenly:dealer===0 && discardCount===0 && !anyMeld});
+      const forced=me.hand.filter(t=>isMissing(me,t));
+      const kongs=holdFromDraw?availableKongs(me,wall.length).filter(t=>!isMissing(me,t)):[];
+      return {discards:forced.length?forced:me.hand.slice(),kongs,actions:win?['win']:[]};
+    }
+    if(phase==='claim' && discard && discard.from!==0 && !isMissing(me,discard.tile)){
+      const {tile,kongDiscard,lastTile,earthly}=discard;
+      const actions:NonNullable<TablePrompt['actions']>=[];
+      if(winScore(0,tile,{kongDiscard,lastTile,earthly}))actions.push('win');
+      if(me.melds.length<4 && countsOf(me.hand)[tile]>=2){
+        actions.push('pung');
+        if(wall.length && countsOf(me.hand)[tile]>=3)actions.push('kong');
+      }
+      if(actions.length)return {actions:[...actions,'pass']};
+    }
+    return null;
+  }
+  function next(move?:TableMove){
+    if(disposed || status!=='playing' || (move!==undefined && !validMove(players[0].hand,prompt(),move)))throw Error('请按当前牌面操作');
+    const event=advance(move);
+    revision++;
+    return {snapshot:publish(),event};
+  }
+  return { step, prompt, next, getSnapshot: () => current, reset() { if (!disposed) resetState(); }, dispose() { disposed = true; lastElapsed = null; } };
 }
 /** The original 136-tile table remains available; Sichuan is an explicit local profile. */
 export function createHomeMahjongGame(options: HomeMahjongGameOptions = {}) {

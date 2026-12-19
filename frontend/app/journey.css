@@ -1,0 +1,56 @@
+/* Keep the account choice and the next action beside the explanation. */
+.guest-exit-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:20px }
+.guest-choices { display:flex; gap:12px; max-width:490px; margin:0 auto }
+.guest-choices .button { flex:1; font-size:clamp(14px,2vw,18px); padding:8px; min-height:52px }
+.guest-choices .guest-signin { background:#fffcf4; border:1px solid #315c51; color:#264d41 }
+.guest-choices .guest-signin:hover { background:#edf8ee; color:#1d4035 }
+.guest-explainer { font-size:14px; line-height:1.6; margin:14px auto 4px; color:#493b35 }
+@media (max-height:800px) {
+  .first-meeting:has(.guest-choices) .example-card { max-width:clamp(165px,30dvh,230px) }
+  .first-meeting:has(.guest-choices) h1 { font-size:clamp(26px,5dvh,38px); margin-bottom:14px }
+}
+.create-page.create-flow { margin:10px auto 100px; padding-top:0; scroll-margin-top:12px }
+.create-flow > h1 { margin:0 0 10px; font-size:clamp(22px,3vw,30px); line-height:1.35 }
+.create-flow > .field-hint { margin:6px 0 10px }
+.create-flow .creation-theme-banner {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 16px;
+  padding:9px 16px; margin:8px 0; border-radius:14px;
+}
+.create-flow .creation-theme-banner a { margin-left:auto }
+.create-flow .creation-theme-banner :is(p,small) { margin:0 }
+.create-flow .create-steps { margin:14px 0; max-width:100% }
+.create-flow .create-card { padding:clamp(14px,2vw,24px) }
+.create-flow .creation-mode { gap:8px; margin-bottom:14px }
+.create-flow .creation-mode legend { margin-bottom:6px }
+.create-flow .creation-mode label { padding:7px 14px; min-height:40px }
+.create-flow .create-upload { gap:24px; align-items:center }
+.create-flow .upload-art { min-height:0; height:clamp(195px,32vh,300px) }
+.create-flow .upload-form { min-width:0; gap:8px }
+.create-flow .upload-form p { margin:4px 0; line-height:1.5 }
+.create-flow .upload-form .file-label { display:block; margin:8px 0 }
+.create-flow .upload-form input { max-width:100% }
+.create-flow .upload-form .primary { margin:8px 0 }
+@media(max-width:700px) {
+  .create-page.create-flow { margin-top:4px }
+  .create-flow .create-steps { gap:5px; margin:10px 0 }
+  .create-flow .create-steps li { font-size:12px; gap:4px }
+  .create-flow .create-steps li > span { height:22px; width:22px; flex-shrink:0 }
+  .create-flow .creation-mode label { padding:6px 10px; font-size:14px }
+  .create-flow .create-upload { grid-template-columns:minmax(0,1fr); gap:8px }
+  .create-flow .create-upload .upload-art[data-empty=true] { display:none }
+  .create-flow .create-upload .upload-art { height:100px }
+  .create-flow .upload-form .primary { width:100%; justify-content:center }
+  .create-flow .creation-theme-banner { padding:8px 12px }
+}
+.create-flow .creation-theme-banner .button { margin-left:auto; min-height:38px; padding:6px 12px }
+.create-flow .creation-result { align-items:start }
+.create-flow .result-copy .create-actions { margin:14px 0; gap:10px }
+.create-flow .result-copy .create-actions .form-error { flex-basis:100% }
+.create-flow .result-copy .row { flex-wrap:wrap; gap:10px }
+@media(max-width:700px) {
+  .create-flow .creation-result { gap:14px }
+  .create-flow .creation-motion { width:min(100%,27dvh,250px); margin:auto }
+  .create-flow .result-copy h2 { font-size:21px; margin:6px 0 }
+  .create-flow .result-copy .create-actions .button { padding:8px 12px; font-size:14px }
+  .create-flow .result-copy .theme-result-label { margin:0 }
+}

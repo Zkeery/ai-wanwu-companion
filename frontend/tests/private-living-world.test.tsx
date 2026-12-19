@@ -28,7 +28,7 @@ vi.mock('@/components/season-settings', () => ({ default: () => null }));
 vi.mock('@/components/space-decorations', () => ({ default: () => null }));
 vi.mock('@/components/life-journal', () => ({ default: () => null }));
 vi.mock('@/lib/seasons', async original => ({ ...await original<typeof import('@/lib/seasons')>(), seasonApi: { read: vi.fn(async () => ({ current_season: 'autumn' })) } }));
-vi.mock('@/lib/api', async original => ({ ...await original<typeof import('@/lib/api')>(), api: { living: { action: vi.fn(), space: vi.fn() } } }));
+vi.mock('@/lib/api', async original => ({ ...await original<typeof import('@/lib/api')>(), api: { sceneFavorite: vi.fn().mockResolvedValue(null), courtyardFigure: vi.fn(), living: { action: vi.fn(), space: vi.fn() } } }));
 const person: Character = { id: 1, name: '旧伙伴', persona: '', opening_line: '', image_path: null, status: 'ready', created_at: '' };
 const sample = (): LivingSpace => ({ id: 'actual-space', owner_id: 'owner-a', companion_id: '1', mode: 'private', scene_type: 'home', revision: 5, observed_at: 100, can_undo: true,
   resident_here: true,
@@ -44,6 +44,29 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList)));
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it('explains pending figures and automatically removes the message when ready', async () => {
+  vi.useFakeTimers();
+  vi.mocked(api.courtyardFigure).mockResolvedValueOnce('pending').mockResolvedValue('ready');
+  try {
+    render(<PrivateLivingWorld space={sample()} companions={[{ ...person, image_path: 'characters/test.jpg' }]} visible readOnly={false} onChange={vi.fn()} renderEditor={editor} />);
+    await act(async () => {});
+    expect(screen.getByText(/立体形象准备中/)).toBeVisible();
+    expect(holder.props?.gathering.companions[0].courtyard_figure).toBe('pending');
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(screen.queryByText(/立体形象准备中/)).not.toBeInTheDocument();
+    expect(holder.props?.gathering.companions[0].courtyard_figure).toBe('ready');
+    expect(api.courtyardFigure).toHaveBeenCalledTimes(2);
+  } finally { vi.useRealTimers(); }
+});
+it.each([
+  ['failed', '立体形象暂未生成成功'], ['absent', '暂时没有立体形象'],
+] as const)('explains %s without claiming that the model is still generating', async (state, text) => {
+  vi.mocked(api.courtyardFigure).mockResolvedValue(state);
+  render(<PrivateLivingWorld space={sample()} companions={[{ ...person, image_path: 'characters/test.jpg' }]} visible readOnly={false} onChange={vi.fn()} renderEditor={editor} />);
+  expect(await screen.findByText(new RegExp(text))).toBeVisible();
+  expect(screen.queryByText(/立体形象准备中/)).not.toBeInTheDocument();
+});
 
 it('loads a real private ID and saves one free activity, then restores it on a fresh mount', async () => {
   let persisted = sample(); vi.mocked(api.living.action).mockImplementation(async (_id, _request, _revision, command) => {
@@ -136,7 +159,36 @@ it('unmounts the world when hidden and discards a pending result after account c
   act(() => setToken('unit-account-b')); await act(async () => resolve({ ...sample(), revision: 6 }));
   expect(onChange).not.toHaveBeenCalled(); expect(screen.getByText(/登录状态已改变/)).toBeInTheDocument();
 });
-it.each(['home', 'forest', 'desert'] as const)('%s retains the original layout editor and returns to 3D without changing coordinates', scene_type => {
+it('keeps home placement and care in one garden without a second world or coordinate writes', () => {
+  const space = sample();
+  render(<LivingScene space={space} companion={person} onChange={vi.fn()} />);
+  expect(screen.queryByTestId('saved-world')).toBeNull();
+  fireEvent.click(screen.getByRole('button', {name:'布置小院'}));
+  expect(screen.getByRole('region',{name:'布置写实小院'})).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'回到小院'}));
+  fireEvent.click(screen.getByRole('button',{name:'植物照料'}));
+  fireEvent.click(screen.getByRole('button',{name:'定位小树 1'}));
+  expect(screen.getByRole('button',{name:'照料小树'})).toBeEnabled();
+  expect(space.items[0]).toMatchObject({x:.3,y:.4,flipped:true});
+  expect(api.living.action).not.toHaveBeenCalled();
+});
+it('persists home activities without opening a second world and refuses cross-owner updates', async () => {
+  const space = sample(), change = vi.fn();
+  const saved = {...space,revision:6,world:{activity:'walk' as const,area:'outdoor' as const}};
+  vi.mocked(api.living.action).mockResolvedValueOnce(saved).mockResolvedValueOnce({...saved,owner_id:'another'});
+  vi.mocked(api.living.space).mockResolvedValue({...saved,owner_id:'another'});
+  const view=render(<LivingScene space={space} companion={person} onChange={change} />);
+  fireEvent.click(screen.getByText('住处活动 · 观察'));
+  fireEvent.click(screen.getByRole('button',{name:'散步'}));
+  await waitFor(()=>expect(change).toHaveBeenCalledWith(saved));
+  expect(api.living.action).toHaveBeenCalledWith(space.id,expect.any(String),5,{action:'world_activity',activity:'walk'});
+  view.rerender(<LivingScene space={saved} companion={person} onChange={change}/>);
+  fireEvent.click(screen.getByRole('button',{name:'喝茶'}));
+  await screen.findByText('核对场景');
+  expect(change).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('button',{name:'喝茶'})).toBeDisabled();
+});
+it.each(['forest', 'desert'] as const)('%s retains the original layout editor and returns to 3D without changing coordinates', scene_type => {
   render(<LivingScene space={{ ...sample(), scene_type }} companion={person} onChange={vi.fn()} />);
   expect(screen.getByTestId('saved-world')).toBeInTheDocument(); fireEvent.click(screen.getByRole('button', { name: '布置与照料' }));
   expect(screen.queryByTestId('saved-world')).toBeNull(); expect(screen.getByRole('button', { name: '布置场景' })).toBeInTheDocument();

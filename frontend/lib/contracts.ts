@@ -1,8 +1,18 @@
+import { bipedFields, type BipedDesign } from './biped-design';
 import type { Avatar3D } from './shared-living-3d';
 
-export type Character = { id: number; name: string; persona: string; opening_line: string; image_path: string | null; status: 'ready' | 'generating' | 'failed'; created_at: string; theme_id?: string | null };
-export type Message = { id: number; role: 'user' | 'assistant'; content: string; created_at: string };
+export type Character = { biped?:BipedDesign; id: number; name: string; persona: string; opening_line: string; opening_replies?: string[]; image_path: string | null; status: 'ready' | 'generating' | 'failed'; created_at: string; theme_id?: string | null };
+export type Message = {
+  id: number; role: 'user' | 'assistant'; content: string; created_at: string;
+  favorite?: { starred_at: string; space_id?: string; scene_type?: SceneType; can_continue?: boolean };
+};
 export type Memory = { id: number; content: string; created_at: string; updated_at: string };
+export type ObjectStory = { content: string | null; revision: string };
+export function parseObjectStory(value: unknown): ObjectStory {
+  const v = object(value);
+  if (!str(v.revision).length) throw new Error('故事版本无法核对');
+  return { content: v.content === null ? null : str(v.content), revision: str(v.revision) };
+}
 export type Decoration = 'flower' | 'mushroom' | 'pond' | 'bench' | 'campfire' | 'fireflies';
 export type SceneAction = 'light_rain' | 'quiet' | 'plant_tree' | 'plant_flower' | 'grow_mushroom' | 'add_pond' | 'place_bench' | 'light_campfire' | 'release_fireflies';
 export type Proposal = { id: string; action: SceneAction };
@@ -19,7 +29,10 @@ function bool(value: unknown): boolean { if (typeof value !== 'boolean') throw n
 export function parseCharacter(value: unknown): Character {
   const v = object(value); const status = str(v.status);
   if (!['ready', 'generating', 'failed'].includes(status)) throw new Error('这个伙伴的状态暂时无法识别，请刷新');
-  return { id: num(v.id), name: str(v.name), persona: str(v.persona), opening_line: str(v.opening_line), image_path: v.image_path == null ? null : str(v.image_path), status: status as Character['status'], created_at: str(v.created_at), ...(v.theme_id == null ? {} : { theme_id: str(v.theme_id) }) };
+  const replies = v.opening_replies;
+  const validReplies = Array.isArray(replies) && replies.length === 2 && replies[0] !== replies[1]
+    && replies.every(item => typeof item === 'string' && item.trim() && item.length <= 20);
+  return { ...bipedFields(v.biped), id: num(v.id), name: str(v.name), persona: str(v.persona), opening_line: str(v.opening_line), ...(validReplies ? { opening_replies: replies } : {}), image_path: v.image_path == null ? null : str(v.image_path), status: status as Character['status'], created_at: str(v.created_at), ...(v.theme_id == null ? {} : { theme_id: str(v.theme_id) }) };
 }
 export type CharacterOverview = {
   character: Character;
@@ -54,7 +67,17 @@ export function parseCharacterOverview(value: unknown): CharacterOverview {
 }
 export function parseMessage(value: unknown): Message {
   const v = object(value); if (v.role !== 'user' && v.role !== 'assistant') throw new Error('无法识别的消息');
-  return { id: num(v.id), role: v.role, content: str(v.content), created_at: str(v.created_at) };
+  const message: Message = { id: num(v.id), role: v.role, content: str(v.content), created_at: str(v.created_at) };
+  if (v.favorite != null) {
+    const mark = object(v.favorite);
+    message.favorite = { starred_at: str(mark.starred_at) };
+    if (mark.can_continue === false) message.favorite.can_continue = false;
+    if (mark.space_id && (mark.scene_type === 'home' || mark.scene_type === 'forest' || mark.scene_type === 'desert')) {
+      message.favorite.space_id = str(mark.space_id);
+      message.favorite.scene_type = mark.scene_type;
+    }
+  }
+  return message;
 }
 export function parseMemory(value: unknown): Memory { const v = object(value); return { id: num(v.id), content: str(v.content), created_at: str(v.created_at), updated_at: str(v.updated_at) }; }
 export function parseProposal(value: unknown): Proposal | null {
@@ -142,7 +165,7 @@ function parseLivingAvatar(value: unknown): Avatar3D {
   if (v.version !== 1 || !['cup', 'bouquet', 'plant', 'fruit', 'garment', 'creature', 'unavailable'].includes(String(v.kind)) ||
     v.source !== 'procedural_existing_features' || !Number.isSafeInteger(v.seed) || Number(v.seed) < 0 || Number(v.seed) > 0xffffffff ||
     !['body', 'accent', 'detail'].every(key => typeof v[key] === 'string' && /^#[a-f0-9]{6}$/i.test(v[key] as string))) throw new Error('伙伴的立体形象暂时无法核对');
-  return { version: 1, kind: v.kind as Avatar3D['kind'], source: 'procedural_existing_features', seed: Number(v.seed), body: str(v.body), accent: str(v.accent), detail: str(v.detail) };
+  return { ...bipedFields(v.biped), version: 1, kind: v.kind as Avatar3D['kind'], source: 'procedural_existing_features', seed: Number(v.seed), body: str(v.body), accent: str(v.accent), detail: str(v.detail) };
 }
 
 export function parseLivingWorld(value: unknown): LivingWorldState {

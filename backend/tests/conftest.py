@@ -16,6 +16,8 @@ os.environ["UPLOAD_DIR"] = str(_tmp / "uploads")
 os.environ["MODEL_API_KEY"] = ""
 os.environ["MODEL_BASE_URL"] = ""
 os.environ["IMAGE_BASE_URL"] = ""
+os.environ["DECISIONS_API_KEY"] = ""
+os.environ["DECISIONS_ROUTING_MODE"] = "off"
 
 from app.core.database import Base, engine  # noqa: E402
 
@@ -43,6 +45,7 @@ def _seed_user_and_session():
 def _clean_db():
     import app.models.models  # noqa: F401  确保所有表已注册到 Base.metadata
     import app.living.competitions  # noqa: F401  聚会测试单独运行时也要先注册活动表
+    import app.living.villa_floor  # noqa: F401  共同住处座位命令首次执行前也要注册楼层表
     from app.living.store import metadata as living_metadata
     living_metadata.drop_all(bind=engine)
     living_metadata.create_all(bind=engine)

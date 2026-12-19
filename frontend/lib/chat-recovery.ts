@@ -2,7 +2,8 @@ import { randomRequestId } from './request-id';
 import { api, ApiError } from './api';
 import { readChatDraft, writeChatDraft } from './chat-draft';
 
-type Pending = { requestId: string; message: string };
+export type QuoteReference = { message_id: number; starred_at: string; space_id?: string };
+type Pending = { requestId: string; message: string; quote?: QuoteReference };
 const key = (id: number) => `companion-chat-request:${id}`;
 const fallback = new Map<number, Pending>();
 export function pendingChat(id: number): Pending | null {
@@ -19,13 +20,16 @@ export function clearPendingChat(id: number): void {
   fallback.delete(id);
   try { sessionStorage.removeItem(key(id)); } catch { /* Current page already cleared. */ }
 }
-export function reserveChat(id: number, message: string): string {
+export function reserveChat(id: number, message: string, quote?: QuoteReference): string {
   const pending = pendingChat(id);
   if (pending) {
-    if (pending.message !== message) throw new Error('上条消息尚未核对完成，请先核对聊天结果');
+    if (pending.message !== message || pending.quote?.message_id !== quote?.message_id ||
+        pending.quote?.starred_at !== quote?.starred_at || pending.quote?.space_id !== quote?.space_id) {
+      throw new Error('上条消息尚未核对完成，请先核对聊天结果');
+    }
     return pending.requestId;
   }
-  const next = { requestId: randomRequestId(), message };
+  const next = { requestId: randomRequestId(), message, ...(quote ? { quote } : {}) };
   fallback.set(id, next);
   try { sessionStorage.setItem(key(id), JSON.stringify(next)); } catch { /* In-page recovery still works. */ }
   return next.requestId;
@@ -42,6 +46,6 @@ export async function recoverPendingChat(id: number): Promise<boolean> {
   }
   if (state === 'running') return true;
   clearPendingChat(id);
-  if (state === 'completed' && readChatDraft(id).trim() === pending.message) writeChatDraft(id, '');
+  if (!pending.quote && state === 'completed' && readChatDraft(id).trim() === pending.message) writeChatDraft(id, '');
   return false;
 }

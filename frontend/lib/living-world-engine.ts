@@ -182,7 +182,7 @@ function environment(sceneType: string, season: string | null) {
   return g;
 }
 
-export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, initial: Gathering, select: (id: number) => void, onDoorChange?: (id: HomeWorldDoorId, open: boolean, source?: 'manual'|'companion') => void, options?: { strictLeisureContacts?: boolean; cartoonScene?: boolean; persistentWorld?: boolean; onLeisureRequest?: (request: LivingLeisureRequest) => void; realistic?: boolean; localLeisurePreview?: boolean; localRoomTransitions?: boolean; localCompanionDoors?: boolean; localReferenceVilla?: boolean; localNaturalWorld?:boolean;localNaturalLeisure?:boolean; localSpeechClips?:Readonly<Record<string,string>>; localQuietAudio?:boolean; localMahjongGame?:boolean; localMahjongRules?:'basic'|'sichuan'; localMahjongPreset?:HomeMahjongGamePreset; localMahjongRandom?:()=>number; onLocalMahjongChange?:(state:HomeMahjongGameSnapshot|null)=>void; onSpeechChange?:(state:HomeLocalSpeechSnapshot)=>void; localFloorStorage?:boolean;onFloorSaveChange?:(status:'saved'|'restored'|'unavailable'|'rejected')=>void; onFloorLifeChange?:(visits:{id:number;phase:string;floor:number;activity:VillaActivity}[])=>void; onFloorVisitChange?: (visit:{id:number;phase:string;floor:number}|null)=>void; onJourneyChange?: (presence:HomePresenceSnapshot|null)=>void; initialLeisure?: readonly {activity:HomeLeisureActivity;actorIds:number[]}[]; onLeisureChange?: (state:HomeLeisureSnapshot,focus?:HomeLeisureActivity,error?:string)=>void; roam?: boolean; roamQuality?: 'auto' | 'full' | 'reduced'; onRoamAreaChange?: (area: 'outdoor' | 'indoor' | 'bedroom') => void }) {
+export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, initial: Gathering, select: (id: number) => void, onDoorChange?: (id: HomeWorldDoorId, open: boolean, source?: 'manual'|'companion') => void, options?: { localBlenderHome?: boolean; strictLeisureContacts?: boolean; cartoonScene?: boolean; persistentWorld?: boolean; onLeisureRequest?: (request: LivingLeisureRequest) => void; realistic?: boolean; localLeisurePreview?: boolean; localRoomTransitions?: boolean; localCompanionDoors?: boolean; localReferenceVilla?: boolean; localNaturalWorld?:boolean;localNaturalLeisure?:boolean; localSpeechClips?:Readonly<Record<string,string>>; localQuietAudio?:boolean; localMahjongGame?:boolean; localMahjongRules?:'basic'|'sichuan'; localMahjongPreset?:HomeMahjongGamePreset; localMahjongRandom?:()=>number; onLocalMahjongChange?:(state:HomeMahjongGameSnapshot|null)=>void; onSpeechChange?:(state:HomeLocalSpeechSnapshot)=>void; localFloorStorage?:boolean;onFloorSaveChange?:(status:'saved'|'restored'|'unavailable'|'rejected')=>void; onFloorLifeChange?:(visits:{id:number;phase:string;floor:number;activity:VillaActivity}[])=>void; onFloorVisitChange?: (visit:{id:number;phase:string;floor:number}|null)=>void; onJourneyChange?: (presence:HomePresenceSnapshot|null)=>void; initialLeisure?: readonly {activity:HomeLeisureActivity;actorIds:number[]}[]; onLeisureChange?: (state:HomeLeisureSnapshot,focus?:HomeLeisureActivity,error?:string)=>void; roam?: boolean; roamQuality?: 'auto' | 'full' | 'reduced'; onRoamAreaChange?: (area: 'outdoor' | 'indoor' | 'bedroom') => void }) {
   const roam = options?.roam === true;
   const toon = !roam && options?.cartoonScene === true;
   const renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power',stencil:toon&&initial.scene_type==='home'});
@@ -209,7 +209,10 @@ export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, in
     controls.zoomToCursor=softHome;
     const touchMedia=window.matchMedia?.('(max-width: 600px), (pointer: coarse)');
     const applyTouchMode=()=>{
-      const mobile=touchMedia?.matches===true;
+      // A desktop art preview may be embedded in a narrow Codex side panel.
+      // Its width does not turn the desktop display into a low-resolution phone.
+      const previewDesktop=process.env.NODE_ENV==='development'&&options?.localBlenderHome===true;
+      const mobile=touchMedia?.matches===true&&!previewDesktop;
       controls.touches.ONE=mobile?null:T.TOUCH.ROTATE;
       controls.touches.TWO=T.TOUCH.DOLLY_ROTATE;
       renderer.setPixelRatio(softHome&&!mobile ? window.devicePixelRatio||1 : Math.min(window.devicePixelRatio||1,mobile?1.25:1.5));
@@ -233,6 +236,8 @@ export function createLivingWorld(host: HTMLElement, labelLayer: HTMLElement, in
     let bubbleReceipts:LivingBubbleReceipts|undefined;
     let view:HomeWorldView='overview',decoration:T.Group|null=null,items:T.Group|null=null;
     let architectureOccluders:T.Mesh[]=[];
+    let blenderRoot:T.Group|null=null,blenderAbort:AbortController|null=null;
+    releases.push(()=>{blenderAbort?.abort();delete host.dataset.blenderHome;});
     const inPresentationScope=(g:Gathering)=>g.id.startsWith('synthetic-')||persistentLivingScope(g,options?.persistentWorld);
     const isPersistent=()=>persistentLivingScope(gathering,options?.persistentWorld);
     let upperFloorView=false;
@@ -1180,8 +1185,13 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
           a.root.userData.homeFloor=p.y>3.4?2:1;a.root.userData.homePresenceArea=p.y>3.4?'upper':'bedroom';a.root.userData.homeRegion='bedroom';a.root.userData.villaStairPhase=stairFrame.phase;
           delete a.root.userData.roomRestSeat;delete a.root.userData.sleepingBed;
         }else{delete a.root.userData.villaStairPhase;a.root.userData.homeFloor=1;}
-        a.root.userData.roamLook=roam;updateCourtyardFigure(a,{id:companion.id,portrait:companion.portrait,courtyard_figure:companion.courtyard_figure==='ready'||companion.courtyard_figure==='pending'||companion.courtyard_figure==='failed'?companion.courtyard_figure:undefined},camera,now,motion,gathering.scene_type,draw,toon||roam);const point=a.root.localToWorld(new T.Vector3(0,bed?1.35:softHome?(SCENE_SCALE.companionHeight+.15)/Math.max(.001,a.root.scale.y):toon && !['indoor','bedroom'].includes(String(a.root.userData.homeRegion))?1.65*TOON_SCENE.companionScale:1.65,bed?.4:0)).project(camera);
+        a.root.userData.roamLook=roam;updateCourtyardFigure(a,{id:companion.id,biped:companion.avatar3d?.biped,portrait:companion.portrait,localMeshPreview:options?.localBlenderHome&&companion.id===16?'/partner/local-blender-home/assets/companion':undefined,courtyard_figure:companion.courtyard_figure==='ready'||companion.courtyard_figure==='pending'||companion.courtyard_figure==='failed'?companion.courtyard_figure:undefined},camera,now,motion,gathering.scene_type,draw,toon||roam);const point=a.root.localToWorld(new T.Vector3(0,bed?1.35:softHome?(SCENE_SCALE.companionHeight+.15)/Math.max(.001,a.root.scale.y):toon && !['indoor','bedroom'].includes(String(a.root.userData.homeRegion))?1.65*TOON_SCENE.companionScale:1.65,bed?.4:0)).project(camera);
         a.label.style.transform='translate('+((point.x*.5+.5)*host.clientWidth).toFixed(1)+'px,'+((-point.y*.5+.5)*host.clientHeight).toFixed(1)+'px) translate(-50%,-100%)';
+        if(process.env.NODE_ENV==='development'&&options?.localBlenderHome&&id===16){
+          host.dataset.blenderCompanion=a.root.getObjectByName('courtyard-mesh')?'ready':'loading';
+          const gait=a.root.getObjectByName('courtyard-figure')?.userData.companionWalk;
+          if(gait)host.dataset.blenderGait=JSON.stringify({...gait,x:a.root.position.x,y:a.root.position.y,z:a.root.position.z});
+        }
         const shellCovered=!stairActive&&(gathering.scene_type==='home'||canNaturalIndoor())&&houseView==='exterior'&&(canJourney()?a.root.userData.homePresenceArea:a.root.userData.homeRegion)!=='outdoor';
         const floorCovered=softHome&&homeFloorCovered(a.root.userData.homeFloor,upperFloorView);
         if(softHome)setHomeActorCutaway(a.root,shellCovered||floorCovered);
@@ -1274,6 +1284,14 @@ const proposal=journeys.prepare(c.id,delta,{revision:navRevision,yaw:a.root.rota
       const resting=homeSofaSeats(g).length,sleepers=homeSleepingBeds(g).length;
       const ek=g.scene_type+'/'+g.season+'/'+(resting>3)+'/'+sleepers+'/'+canReferenceVilla()+'/'+canNaturalWorld()+'/'+canNaturalIndoor()+'/'+canNaturalLeisure();
       if(ek!==environmentKey){televisionPrograms.reset();televisionChannels.reset();clearTelevisionData();mahjongGameView.reset();teaCups.restore();activityEffects?.restore();if(items){disposeLivingObject(items,decoration?[decoration]:[]);items=null;itemKey='';}if(decoration)disposeLivingObject(decoration);invalidateNavigation();decoration=g.scene_type==='home'?buildHomeWorldEnvironment(g.season,{resting,sleeping:sleepers},options?.realistic?{realistic:true,toon,referenceVilla:canReferenceVilla(),onTextureLoaded:()=>draw()}:undefined):canNaturalWorld()?(g.scene_type==='forest'?buildForestEnvironment(g.season,{toon,indoor:canNaturalIndoor(),leisure:canNaturalLeisure(),onTextureLoaded:()=>draw()}):buildDesertEnvironment(g.season,{toon,indoor:canNaturalIndoor(),leisure:canNaturalLeisure(),onTextureLoaded:()=>draw()})):environment(g.scene_type,g.season);if(toon)applyToonScene(decoration,g.scene_type);scene.add(decoration);animatedEnvironmentNodes=[];decoration.traverse(o=>{if(o.userData.localMotion||Array.isArray(o.userData.wallNormal)&&!o.userData.architectureManaged)animatedEnvironmentNodes.push(o);});architectureOccluders=collectArchitectureOccluders(decoration);environmentKey=ek;}
+      if (process.env.NODE_ENV === 'development' && options?.localBlenderHome && softHome && decoration !== blenderRoot) {
+        blenderAbort?.abort(); blenderAbort=new AbortController(); blenderRoot=decoration;
+        const target=decoration!,signal=blenderAbort.signal; host.dataset.blenderHome='loading';
+        void import('./living-blender-home-pilot').then(({loadBlenderHomePilot})=>loadBlenderHomePilot(target,signal)).then(()=>{
+          if(disposed||signal.aborted||decoration!==target)return;
+          host.dataset.blenderHome='ready';architectureOccluders=collectArchitectureOccluders(target);draw();
+        }).catch(()=>{if(!disposed&&!signal.aborted){host.dataset.blenderHome='failed';draw();}});
+      }
       const ik=JSON.stringify([g.scene_type,g.items,g.season,canNaturalWorld()]);
       if(ik!==itemKey){teaCups.restore();activityEffects?.restore();const previousItems=items,nextItems=new T.Group();invalidateNavigation();for(const item of g.items.filter(i=>!i.stored)){const m=canNaturalWorld()?(g.scene_type==='forest'?buildForestItem(item.kind,g.season,decoration!.userData.homeMaterialLibrary as HomeMaterialLibrary):buildDesertItem(item.kind,g.season,decoration!.userData.homeMaterialLibrary as HomeMaterialLibrary)):options?.realistic&&g.scene_type==='home'&&['tree','bench','shade'].includes(item.kind)?buildRealisticHomeItem(item.kind as 'tree'|'bench'|'shade',g.season,decoration?.userData.homeMaterialLibrary):itemMesh(item.kind,g.season),local={x:(item.x-.5)*8,y:0,z:(item.y-.5)*5.2},point=g.scene_type==='home'?homeWorldPoint('outdoor',local):local;m.position.set(point.x,point.y,point.z);if(item.flipped)m.rotation.y+=Math.PI;m.userData.homeItemId=item.id;if(item.kind==='bench'){m.userData.homeLeisure='bench';if(canNaturalLeisure())m.userData.naturalLeisureSupportId='natural-'+g.scene_type+'-bench-'+item.id;}nextItems.add(m)}if(previousItems)disposeLivingObject(previousItems,[...(decoration?[decoration]:[]),nextItems]);items=nextItems;if(toon)applyToonScene(items,g.scene_type);scene.add(items);itemKey=ik;}
       for(const[cid,a]of avatars)if(!g.companions.some(c=>c.id===cid)){villaVisit.remove(cid);teaCups.release(cid);activityEffects?.restore();a.label.remove();disposeLivingObject(a.root);avatars.delete(cid);navStates.delete(cid);walkAnimation.reset(cid);journeys.remove(cid);journeyArrivals.delete(cid)}

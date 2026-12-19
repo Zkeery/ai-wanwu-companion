@@ -8,7 +8,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from sqlalchemy.engine import make_url
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -57,8 +57,14 @@ class Settings(BaseSettings):
     model_http_pool_enabled: bool = False  # Enable after connection reuse verification.
     generation_timing_log: str = ""  # Optional private append-only JSONL diagnostics.
     character_bundle_enabled: bool = True
+    photo_persona_review_enabled: bool = False  # Opt-in for the isolated photo-to-yard trial.
     image_style_prompt: str = "画法：精致的数字手绘卡牌立绘，有光效和小粒子，生动动作，带氛围的渐变背景，不要白底。"
     scene_agent_enabled: bool = False  # Enable only after real-provider acceptance.
+    decisions_routing_mode: Literal["off", "shadow", "active"] = "off"
+    decisions_api_key: str = Field(default="", repr=False)
+    decisions_model: Literal["gpt-6-luna"] = "gpt-6-luna"
+    decisions_timeout_seconds: float = Field(default=0.5, gt=0, le=10, allow_inf_nan=False)
+    decisions_min_confidence: float = Field(default=0.90, ge=0, le=1, allow_inf_nan=False)
     generation_quota_enabled: bool = False
     vision_max_edge: int = 2048  # Recognition copy only; accepted input still <=4096px.
 

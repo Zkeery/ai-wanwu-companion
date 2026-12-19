@@ -19,8 +19,19 @@ vi.mock('@/lib/private-images', () => ({ privateImageBlob: vi.fn(async () => new
 vi.mock('@/lib/creation', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/creation')>(), creationApi: { upload: vi.fn(), correction: vi.fn(), photo: vi.fn(), receipt: vi.fn(), byObject: vi.fn(), rename: vi.fn() }, generateCompanion: vi.fn() }));
 const photo = { id: 1, status: 'done', objects: [{ id: 2, label: '杯子' }, { id: 3, label: '植物' }] };
 const character = { id: 9, name: '小杯', persona: '温柔', opening_line: '你好', image_path: null, status: 'ready' as const, created_at: '' };
+it.each([2, 1, 0])('shows %i remaining guest companions instead of general generation credits', async available => {
+  vi.mocked(api.generationCredits).mockResolvedValue({ scope: 'guest', enabled: true, available, limit: 2 });
+  render(<CreateCompanion />);
+  expect(await screen.findByText(`体验账号还可以认识 ${available} 个伙伴，最多 2 个。`)).toBeVisible();
+  expect(screen.queryByText(/剩余.*次生成额度/)).not.toBeInTheDocument();
+  if (available === 0) {
+    await selectPhoto(); fireEvent.click(screen.getByRole('button', { name: '上传并生成伙伴' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('体验账号最多认识 2 个伙伴');
+    expect(creationApi.upload).not.toHaveBeenCalled(); expect(generateCompanion).not.toHaveBeenCalled();
+  }
+});
 it('checks exhausted credits before any recognition or generation call', async () => {
-  vi.mocked(api.generationCredits).mockResolvedValue({ enabled: true, available: 0 });
+  vi.mocked(api.generationCredits).mockResolvedValue({ scope: 'account', enabled: true, available: 0 });
   render(<CreateCompanion />);
   fireEvent.change(await screen.findByLabelText('选择照片'), { target: { files: [new File(['photo'], 'cup.jpg', { type: 'image/jpeg' })] } });
   fireEvent.click(screen.getByRole('button', { name: '上传并生成伙伴' }));
@@ -29,7 +40,7 @@ it('checks exhausted credits before any recognition or generation call', async (
 });
 const draft = { requestId: '11111111-1111-4111-8111-111111111111', photoId: 1, objectId: 2, label: '米白陶瓷杯' };
 it('shows service pause separately from retained credits and prevents upload', async () => {
-  vi.mocked(api.generationCredits).mockResolvedValue({ enabled: true, available: 4,
+  vi.mocked(api.generationCredits).mockResolvedValue({ scope: 'account', enabled: true, available: 4,
     model_available: false, unavailable_message: 'AI服务已暂停，已有伙伴和记录仍可查看。' });
   render(<CreateCompanion />);
   expect(await screen.findByRole('alert')).toHaveTextContent('AI服务已暂停');
@@ -63,15 +74,99 @@ it.each([null, 'failed'] as const)('requires a new selection for a hidden object
 });
 beforeEach(() => { vi.clearAllMocks();
   window.matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as MediaQueryList);
-  vi.mocked(loadPrivateMotion).mockResolvedValue({ asset: null, dispose: vi.fn() }); sessionStorage.clear(); setToken('synthetic-test-session'); vi.spyOn(api, 'generationCredits').mockResolvedValue({ enabled: false, available: null }); vi.spyOn(api.auth, 'me').mockResolvedValue({ id: 'test-user', phone: '13900000001' }); URL.createObjectURL = vi.fn(() => 'blob:test'); URL.revokeObjectURL = vi.fn(); vi.mocked(creationApi.upload).mockResolvedValue(photo); vi.mocked(creationApi.photo).mockResolvedValue(photo); vi.mocked(creationApi.byObject).mockResolvedValue(null); vi.mocked(generateCompanion).mockResolvedValue(character); });
+  vi.mocked(loadPrivateMotion).mockResolvedValue({ asset: null, dispose: vi.fn() }); sessionStorage.clear(); setToken('synthetic-test-session'); vi.spyOn(api, 'generationCredits').mockResolvedValue({ scope: 'account', enabled: false, available: null }); vi.spyOn(api.auth, 'me').mockResolvedValue({ id: 'test-user', phone: '13900000001' }); URL.createObjectURL = vi.fn(() => 'blob:test'); URL.revokeObjectURL = vi.fn(); vi.mocked(creationApi.upload).mockResolvedValue(photo); vi.mocked(creationApi.photo).mockResolvedValue(photo); vi.mocked(creationApi.byObject).mockResolvedValue(null); vi.mocked(generateCompanion).mockResolvedValue(character); });
 it('does not recover a saved draft before authentication is checked', async () => {
   sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
   vi.mocked(api.auth.me).mockRejectedValueOnce(new ApiError('请先登录', 401, 'unauthorized'));
   render(<CreateCompanion />);
-  await screen.findByRole('button', { name: /注册 \/ 登录/ });
+  await screen.findByRole('button', { name: '立即体验' });
   expect(creationApi.photo).not.toHaveBeenCalled();
 });
 async function selectPhoto() { fireEvent.change(await screen.findByLabelText('选择照片'), { target: { files: [new File(['image'], 'cup.png', { type: 'image/png' })] } }); }
+async function pickMode() {
+  await selectPhoto();
+  expect(screen.getByLabelText('自动生成')).toBeChecked();
+  fireEvent.click(screen.getByLabelText('我想自己挑'));
+  fireEvent.click(screen.getByText('上传并识别物品'));
+}
+it('waits for one explicit choice even with one candidate and discards an unconfirmed draft on exit', async () => {
+  vi.mocked(creationApi.upload).mockResolvedValueOnce({ ...photo, objects: [photo.objects[0]] });
+  render(<CreateCompanion />);
+  await pickMode();
+  expect(await screen.findByRole('button', { name: '杯子' })).toHaveAttribute('aria-pressed', 'false');
+  expect(vi.mocked(creationApi.upload).mock.calls[0][5]).toBe(true);
+  expect(screen.getByText('生成伙伴')).toBeDisabled();
+  fireEvent.click(screen.getByText('退出选择'));
+  expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull();
+  expect(screen.getByLabelText('自动生成')).toBeChecked();
+  expect(generateCompanion).not.toHaveBeenCalled();
+});
+it('keeps only the selected facts across refresh and waits for a single confirmation', async () => {
+  const desk = { ...photo, objects: [
+    { id: 2, label: '台灯', visual_features: '黄色灯罩' },
+    { id: 3, label: '水杯', visual_features: '蓝色杯身' },
+  ] };
+  vi.mocked(creationApi.upload).mockResolvedValueOnce(desk);
+  vi.mocked(creationApi.photo).mockResolvedValue(desk);
+  const view = render(<CreateCompanion />);
+  await pickMode();
+  fireEvent.click(await screen.findByRole('button', { name: '台灯' }));
+  expect(screen.getByLabelText('照片里的特征')).toHaveValue('黄色灯罩');
+  fireEvent.click(screen.getByRole('button', { name: '水杯' }));
+  expect(screen.getByLabelText('照片里的特征')).toHaveValue('蓝色杯身');
+  fireEvent.change(screen.getByLabelText('对象描述'), { target: { value: '保温杯' } });
+  fireEvent.change(screen.getByLabelText('照片里的特征'), { target: { value: '' } });
+  view.unmount();
+  const next = render(<CreateCompanion />);
+  expect(await screen.findByRole('button', { name: '水杯' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByLabelText('对象描述')).toHaveValue('保温杯');
+  expect(screen.getByLabelText('照片里的特征')).toHaveValue('');
+  expect(generateCompanion).not.toHaveBeenCalled();
+  const confirm = screen.getByText('生成伙伴');
+  fireEvent.click(confirm); fireEvent.click(confirm);
+  await screen.findByText('已加入我的伙伴');
+  expect(vi.mocked(generateCompanion).mock.calls[0].slice(0, 5)).toEqual([3, '保温杯', expect.any(AbortSignal), expect.any(Function), '']);
+  next.unmount();
+  vi.mocked(creationApi.byObject).mockResolvedValueOnce(character);
+  render(<CreateCompanion />);
+  await screen.findByText('已加入我的伙伴');
+  expect(creationApi.upload).toHaveBeenCalledTimes(1);
+  expect(generateCompanion).toHaveBeenCalledTimes(1);
+});
+it('restores a lost recognition response without automatically picking the first item', async () => {
+  vi.mocked(creationApi.upload).mockRejectedValueOnce(new Error('offline'));
+  vi.mocked(creationApi.receipt).mockResolvedValueOnce({ status: 'ready', photo });
+  render(<CreateCompanion />);
+  await pickMode();
+  fireEvent.click(await screen.findByText('核对结果'));
+  expect(await screen.findByText('退出选择')).toBeEnabled();
+  expect(screen.getByText('生成伙伴')).toBeDisabled();
+  expect(generateCompanion).not.toHaveBeenCalled();
+  expect(creationApi.upload).toHaveBeenCalledTimes(1);
+});
+it('does not offer manual selection on themed creation', async () => {
+  render(<CreateCompanion initialTheme="fruit" />);
+  await selectPhoto();
+  expect(screen.queryByLabelText('我想自己挑')).toBeNull();
+});
+it('offers a story after generation without gating chat or automatically loading or saving it', async () => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+  const read = vi.spyOn(api, 'objectStory').mockResolvedValue({ content: null, revision: 'empty' });
+  const save = vi.spyOn(api, 'saveObjectStory');
+  render(<CreateCompanion />);
+  await selectPhoto();
+  fireEvent.click(screen.getByText('上传并生成伙伴'));
+  const entry = await screen.findByText('我和它的故事');
+  expect(screen.getByText('开始聊天')).toHaveAttribute('href', '/companions/9');
+  expect(read).not.toHaveBeenCalled();
+  fireEvent.click(entry);
+  fireEvent.click(await screen.findByText('以后再写'));
+  expect(read).toHaveBeenCalledWith(9, expect.any(AbortSignal));
+  expect(save).not.toHaveBeenCalled();
+  expect(generateCompanion).toHaveBeenCalledTimes(1);
+  read.mockRestore(); save.mockRestore();
+});
 it('uploads and generates on an HTTP origin without native randomUUID', async () => {
   const nativeCrypto = globalThis.crypto;
   vi.stubGlobal('crypto', { getRandomValues: nativeCrypto.getRandomValues.bind(nativeCrypto) });
@@ -124,6 +219,7 @@ async function reachObjects() {
   else vi.mocked(generateCompanion).mockResolvedValue(character);
 }
 it('explains a slow recognition without resubmitting and clears the wait on success', async () => {
+  vi.mocked(generateCompanion).mockResolvedValue({ ...character, image_path: 'characters/slow-result.jpg' });
   let finish!: (value: typeof photo) => void;
   vi.mocked(creationApi.upload).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
   render(<CreateCompanion />); await selectPhoto();
@@ -139,6 +235,7 @@ it('explains a slow recognition without resubmitting and clears the wait on succ
     await act(async () => { finish(photo); });
     expect(screen.getByText('已加入我的伙伴')).toBeInTheDocument();
     expect(screen.queryByText(/已等待/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('生成等待状态')).not.toBeInTheDocument();
   } finally { vi.useRealTimers(); }
 });
 it('keeps a rejected image on the upload step and allows choosing a replacement without auto retry', async () => {
@@ -267,7 +364,7 @@ it('only reports upload-to-image time after the final image loads even while mot
   expect(screen.queryByText(/本次从上传到图片显示/)).not.toBeInTheDocument();
   Object.defineProperty(image, 'naturalWidth', { value: 1024 });
   fireEvent.load(image);
-  expect(await screen.findByText(/本次从上传到图片显示用时/)).toBeInTheDocument();
+  expect(screen.queryByText(/本次从上传到图片显示用时/)).not.toBeInTheDocument();
 });
 
 
@@ -543,7 +640,7 @@ it('checks credits once for the automatic chain and refreshes only after first i
 });
 it('rechecks fresh credits for a later manual correction', async () => {
   render(<CreateCompanion/>);await reachObjects();
-  vi.mocked(api.generationCredits).mockResolvedValue({enabled:true,available:0});
+  vi.mocked(api.generationCredits).mockResolvedValue({scope:'account',enabled:true,available:0});
   fireEvent.click(screen.getByRole('button',{name:'生成伙伴'}));
   expect(await screen.findByRole('alert')).toHaveTextContent('生成额度已用完');
   expect(generateCompanion).not.toHaveBeenCalled();
@@ -559,4 +656,44 @@ it('preserves a failed image diagnostic and never counts a late image as a succe
     expect(sample.status).toBe('failed');expect(sample.marks.displayed).toBeUndefined();
     expect(creationApi.upload).toHaveBeenCalledTimes(1);expect(generateCompanion).toHaveBeenCalledTimes(1);
   }finally{vi.unstubAllEnvs();vi.mocked(privateImageBlob).mockResolvedValue(new Blob(['image'],{type:'image/png'}));}
+});
+
+it('keeps recognized facts on an incomplete persona, waits through refresh for explicit generation', async () => {
+  const facts = { ...photo, objects: [{id:2, label:'香水瓶', visual_features:'粉色玻璃，银色瓶盖'}] };
+  vi.mocked(creationApi.upload).mockResolvedValueOnce({ ...facts, requires_review: true });
+  vi.mocked(creationApi.photo).mockResolvedValueOnce(facts);
+  const first = render(<CreateCompanion />);
+  await selectPhoto();
+  fireEvent.click(screen.getByRole('button', {name:'上传并生成伙伴'}));
+  expect(await screen.findByText(/性格资料不完整/)).toBeVisible();
+  expect(screen.getByDisplayValue('香水瓶')).toBeVisible();
+  expect(screen.getByDisplayValue('粉色玻璃，银色瓶盖')).toBeVisible();
+  expect(generateCompanion).not.toHaveBeenCalled();
+  first.unmount();
+  render(<CreateCompanion />);
+  expect(await screen.findByDisplayValue('香水瓶')).toBeVisible();
+  expect(screen.getByText(/性格资料不完整/)).toBeVisible();
+  expect(generateCompanion).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name:'生成伙伴'}));
+  await screen.findByText('已加入我的伙伴');
+  expect(creationApi.upload).toHaveBeenCalledTimes(1);
+  expect(generateCompanion).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(generateCompanion).mock.calls[0].slice(0,2)).toEqual([2,'香水瓶']);
+});
+
+it('leaves another account’s draft untouched even when selecting a new photo', async () => {
+  const other = JSON.stringify({...draft, ownerId:'another-user'});
+  sessionStorage.setItem(DRAFT_KEY, other);
+  render(<CreateCompanion />);
+  await selectPhoto();
+  expect(creationApi.photo).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(DRAFT_KEY)).toBe(other);
+});
+it('does not suggest creating another guest on a temporary session error', async () => {
+  vi.mocked(api.auth.me).mockRejectedValueOnce(new Error('连接失败'));
+  render(<CreateCompanion />);
+  await screen.findByText(/暂时无法确认登录状态/);
+  expect(screen.queryByText('立即体验')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:/重新加载/}));
+  await screen.findByLabelText('选择照片');
 });

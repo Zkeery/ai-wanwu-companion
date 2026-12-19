@@ -284,7 +284,8 @@ describe('actual natural-house room travel and contact', () => {
       try {
         const { f, path } = exchange; expect([4, 5].map(id => actor(f, id))).toEqual(exchange.roots); let arrived = false;
         for (; exchange.frames < 1800;) { advanceExchange(exchange); if (actor(f, 4).userData.homeRegion === 'outdoor' && !actor(f, 4).userData.homeJourney?.active && !!actor(f, 5).userData.sleepingBed) { arrived = true; break; } }
-        expect(arrived, 'both real actors must complete their requested opposite trips').toBe(true); expect(path.crossed.get(4)).toEqual([ROOM, ENTRY]); expect(path.crossed.get(5)).toEqual([ENTRY, ROOM]); support(f, 'sleep', 5); exchange.unchanged();
+        const unfinished = arrived ? '' : JSON.stringify([4, 5].map(id => ({ id, position: actor(f, id).position.toArray(), journey: actor(f, id).userData.homeJourney, navigation: actor(f, id).userData.homeJourneyNavigation })));
+        expect(arrived, 'both real actors must complete their requested opposite trips ' + unfinished).toBe(true); expect(path.crossed.get(4)).toEqual([ROOM, ENTRY]); expect(path.crossed.get(5)).toEqual([ENTRY, ROOM]); support(f, 'sleep', 5); exchange.unchanged();
       } finally { continuedExchange = null; }
     });
   });

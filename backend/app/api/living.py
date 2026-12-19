@@ -4,21 +4,23 @@ owner_id 来自会话，不再接受浏览器声明的 ID；companion_id 使用 
 """
 from __future__ import annotations
 
+from hashlib import sha256
 from uuid import UUID, uuid4
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy import delete as sa_delete, select, text
+from sqlalchemy import String, cast, delete as sa_delete, select, text
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import engine, get_db
 from app.core.errors import api_error
 from app.living.store import LivingStore, spaces as living_spaces, receipts
-from app.living import seasons, activity
-from app.models.models import Character, LivingMembership, SceneProposal, User
+from app.living import seasons, activity, desk_tidy
+from app.models.models import Character, LivingMembership, Object, Photo, SceneProposal, User
+from app.services.first_meeting import LAMP_LABELS, CUP_LABELS
 
 router = APIRouter(prefix="/living", tags=["living"])
 location_router = APIRouter(prefix="/characters", tags=["living-location"])
@@ -114,7 +116,7 @@ def _world_out(snapshot: dict, user_id: str, db: Session) -> dict:
         obj = db.get(Object, ch.object_id)
         if obj is not None:
             avatar = resolve_avatar3d(ch.id, label=obj.label, category=obj.category,
-                                      visual_features=obj.visual_features)
+                                      visual_features=obj.visual_features, biped=ch.biped)
     return {**snapshot, 'owner_id': user_id, 'world': projected_world(snapshot.get('world')),
             'avatar3d': avatar, 'resident_here': _resident_here(db, ch, snapshot)}
 
@@ -281,6 +283,70 @@ def get_activity(space_id: str, before_revision: int | None = Query(default=None
         return activity.read(db.connection(), user.id, space_id, before_revision, category)
     except SQLAlchemyError:
         raise api_error(503, 'storage_unavailable', '生活记录暂时无法读取，请稍后刷新') from None
+
+
+@router.get("/spaces/{space_id}/desk-tidy")
+def get_desk_tidy(space_id: str, response: Response,
+                  before: int | None = Query(default=None, gt=0, le=9007199254740991),
+                  user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        # Read the placements and the completion list from the same SQLite snapshot.
+        db.execute(text("BEGIN"))
+        return desk_tidy.read(db.connection(), user.id, space_id, before)
+    except SQLAlchemyError:
+        raise api_error(503, "storage_unavailable", "书桌进度暂时无法读取") from None
+    except Exception as error:
+        _map_living_error(error)
+    finally:
+        db.rollback()
+
+
+@router.post("/spaces/{space_id}/desk-tidy")
+def save_desk_tidy(space_id: str, payload: desk_tidy.Command, response: Response,
+                   user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        db.execute(text("BEGIN IMMEDIATE"))
+        result = desk_tidy.apply(db.connection(), user.id, space_id, payload, living_store._now())
+        db.commit()
+        return result
+    except Exception as error:
+        db.rollback()
+        if isinstance(error, SQLAlchemyError):
+            raise api_error(503, "storage_unavailable", "保存结果待核对，请重新读取书桌") from None
+        _map_living_error(error)
+
+
+@router.get("/spaces/{space_id}/desk-pair")
+def desk_pair(space_id: str, response: Response, user: User = Depends(get_current_user),
+              db: Session = Depends(get_db)):
+    """Read-only eligibility for two preset lines. Never create or move a resident."""
+    from app.living.gatherings import visits
+
+    response.headers["Cache-Control"] = "private, no-store"
+    space = _owned_space(user.id, space_id)
+    if space["mode"] != "shared" or space["scene_type"] != "home":
+        raise api_error(409, "invalid_action", "书桌角只在自己的家庭庭院同住空间开放")
+
+    residents = db.execute(
+        select(Character.id, Character.created_at, Character.location_epoch, Object.label)
+        .select_from(Character)
+        .join(Object, Object.id == Character.object_id)
+        .join(Photo, Photo.id == Object.photo_id)
+        .join(LivingMembership, LivingMembership.companion_id == cast(Character.id, String))
+        .where(Character.owner_id == user.id, Photo.owner_id == user.id, Character.status == "ready",
+               Character.current_space_id == space_id, LivingMembership.space_id == space_id,
+               ~select(visits.c.character_id).where(visits.c.character_id == Character.id).exists())
+        .order_by(Character.id)
+    ).all()
+    lamp = next((r for r in residents if r.label.strip().endswith(LAMP_LABELS)), None)
+    cup = next((r for r in residents if r.label.strip().endswith(CUP_LABELS)), None)
+    if not lamp or not cup:
+        return None
+    # A return to the same room or reuse of a deleted ID must end the old exchange.
+    identity = "|".join(f"{r.id}:{r.created_at}:{r.location_epoch}" for r in (lamp, cup))
+    return {"lamp_id": lamp.id, "cup_id": cup.id, "version": sha256(identity.encode()).hexdigest()}
 
 
 @router.get("/spaces/{space_id}/members")

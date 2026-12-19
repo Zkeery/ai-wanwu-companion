@@ -23,6 +23,7 @@ from app.services.life_context import append_life_context
 from app.services.voice_reply import configured_reply, reply_mode
 from app.services.transcription_config import transcription_status
 from app.services import voice_sessions
+from app.services import story_context
 from app.services import cloud_speech
 
 RETENTION = 7 * 86400
@@ -407,7 +408,10 @@ class VoiceService:
             if cloud_speech.is_cloud_voice(settings['voice']) and not (scoped and self.live_speech):
                 fail('自然音色需要有效的真实聊天额度，录音未发送', 'voice_session_unavailable')
             conn.execute(delete(SceneProposal.__table__).where(SceneProposal.character_id == cid))
+            story = story_context.for_turn(conn, cid, text)
             message = conn.execute(insert(Message.__table__).values(character_id=cid, role='user', content=text).returning(Message.id)).scalar_one()
+            if story:
+                story.mark(conn, message)
             now = self.clock()
             conn.execute(insert(rounds).values(id=rid, owner_id=uid, character_id=cid, digest=digest,
                 state='running', created_at=now, user_message_id=message,
@@ -420,7 +424,7 @@ class VoiceService:
             living = LivingStore(self.engine, self.clock)
             with SessionLocal() as db:
                 ch = db.get(Character, cid)
-                history = db.query(Message).filter(Message.character_id == cid, Message.id < message).order_by(Message.id.desc()).limit(20).all()[::-1]
+                history, _ = story_context.ordinary_history(db, cid, 20, message)
                 saved = db.query(Memory).filter(Memory.character_id == cid).all()
                 visiting = bridge.visiting_group(db, ch)
                 row = bridge.current_space(db, living, ch)
@@ -432,14 +436,19 @@ class VoiceService:
                     old_scene = db.query(SceneState).filter_by(character_id=cid).first()
                     legacy_snapshot = old_scene.state_json if old_scene else None
                     elements, _ = scene_service.deserialize(old_scene.state_json if old_scene else None)
-                messages = build_messages(ch, saved, history, text, elements, allowed)
+                messages = build_messages(ch, saved, history, text, elements, allowed,
+                                          include_action_hint=not story)
                 append_mood_context(db, uid, cid, messages)
                 append_life_context(db, uid, cid, messages)
                 if row:
                     messages[0]['content'] += (f"\n伙伴当前生活场景：{CATALOG[row['scene_type']]['name']}。"
                         f"可提议的操作：{', '.join(bridge.allowed_actions(row['scene_type']))}。"
                         '不支持的操作请解释当前场景限制。')
-                action = detect_scene_action(text)
+                if story:
+                    if not story.current(db, cid):
+                        fail('故事已变化，请重新提问')
+                    story.prepare(messages)
+                action = None if story else detect_scene_action(text)
                 if visiting:
                     action = None
                 if row and action not in allowed:
@@ -447,7 +456,9 @@ class VoiceService:
                 binding = (row['id'] if row else None, row['revision'] if row else None, ch.location_epoch)
                 db.commit()
             # The explicit offline path never touches a network-capable adapter.
-            if scoped:
+            if story and not story.excerpt:
+                reply = story.reply("")
+            elif scoped:
                 with self.engine.connect() as conn:
                     current = voice_sessions.latest(conn, uid, cid)
                     if current['state'] != 'active' or current['in_flight'] != rid or current['expires_at'] <= self.clock():
@@ -455,6 +466,8 @@ class VoiceService:
                 reply = self.live_reply(messages)
             else:
                 reply = ModelClient()._mock_chat(messages).strip() if offline else configured_reply(messages)
+            if story:
+                reply = story.reply(reply)
             if not reply:
                 raise ValueError('empty reply')
             with SessionLocal() as db:
@@ -463,7 +476,11 @@ class VoiceService:
                 valid_round = db.execute(select(rounds.c.state).where(rounds.c.id == rid)).scalar_one()
                 if valid_round != 'running' or not db.execute(select(Message.id).where(Message.id == message, Message.character_id == cid)).first():
                     fail('聊天已清空，本次回复取消')
+                if story and not story.current(db, cid):
+                    fail('故事已变化，请重新提问')
                 reply_id = db.execute(insert(Message.__table__).values(character_id=cid, role='assistant', content=reply).returning(Message.id)).scalar_one()
+                if story:
+                    story.mark(db, reply_id)
                 db.execute(update(rounds).where(rounds.c.id == rid).values(reply_message_id=reply_id, state='text_ready'))
                 if action and db.execute(select(Message.id).where(
                     Message.character_id == cid, Message.role == 'user').order_by(Message.id.desc()).limit(1)).scalar() == message:

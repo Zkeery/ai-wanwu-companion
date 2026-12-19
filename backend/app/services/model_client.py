@@ -95,7 +95,18 @@ class ModelClient:
         if settings.use_mock:
             return self._mock_recognize()
         content = self._call_vision(image_bytes, settings)
-        return parse_recognize(content)
+        return parse_recognize(content, review_missing_persona=getattr(settings, "photo_persona_review_enabled", False))
+
+    def recognize_candidates(self, image_bytes: bytes) -> list[RecognizedObject]:
+        """Collect facts for each option. Design starts only after confirmation."""
+        settings = get_settings()
+        if settings.use_mock:
+            return [
+                RecognizedObject(label="台灯", visual_features="浅黄色灯罩，弯曲的灯杆"),
+                RecognizedObject(label="水杯", visual_features="浅蓝色杯身，圆圆的把手"),
+            ]
+        return parse_recognize(self._call_vision(image_bytes, settings, candidates_only=True),
+                               review_missing_persona=getattr(settings, "photo_persona_review_enabled", False))
 
     def generate_character(self, label: str) -> CharacterResult:
         """Compatibility wrapper for callers needing only the character text."""
@@ -140,7 +151,7 @@ class ModelClient:
         )
         return parse_opening(opening_raw)
 
-    def chat(self, messages: list[dict]) -> str:
+    def chat(self, messages: list[dict], *, spoken: bool = False) -> str:
         """对话（非流式）：传入 OpenAI 格式消息列表，返回回复文本。"""
         settings = get_settings()
         if settings.use_mock:
@@ -150,9 +161,12 @@ class ModelClient:
             "messages": messages,
             "temperature": 0.8,
         }
+        if spoken:
+            payload.update(self._chat_options(settings))
+            payload["max_tokens"] = 256
         return self._post_chat_completions(payload, settings)
 
-    def chat_stream(self, messages: list[dict]):
+    def chat_stream(self, messages: list[dict], *, spoken: bool = False):
         """对话（流式）：逐段产出回复文本。"""
         settings = get_settings()
         if settings.use_mock:
@@ -170,6 +184,8 @@ class ModelClient:
             "stream": True,
         }
         payload.update(self._chat_options(settings))
+        if spoken:
+            payload["max_tokens"] = 128
         started = perf_counter()
         operation_id = current_operation_id() or uuid4().hex
         outcome = "failed"
@@ -380,7 +396,10 @@ class ModelClient:
             raise ModelError("当前模型尚未验证思考模式参数，请清除 MODEL_ENABLE_THINKING 配置")
         return {"enable_thinking": thinking}
 
-    def _call_vision(self, image_bytes: bytes, settings) -> str:
+    def _call_vision(self, image_bytes: bytes, settings, *, candidates_only: bool = False) -> str:
+        prompt = prompts.VISION_CANDIDATES_PROMPT if candidates_only else prompts.VISION_PROMPT
+        if not candidates_only and settings.character_bundle_enabled:
+            prompt += prompts.VISION_CONCEPT_PROMPT
         b64 = base64.b64encode(image_bytes).decode("ascii")
         mime = "image/jpeg"
         if image_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
@@ -395,7 +414,7 @@ class ModelClient:
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": prompts.VISION_PROMPT + (prompts.VISION_CONCEPT_PROMPT if settings.character_bundle_enabled else "")},
+                        {"type": "text", "text": prompt},
                         {
                             "type": "image_url",
                             "image_url": {"url": f"data:{mime};base64,{b64}"},
@@ -495,11 +514,30 @@ class ModelClient:
 
     @staticmethod
     def _mock_chat(messages: list[dict]) -> str:
+        if messages and "本轮只选接话。object_story" in messages[0].get("content", ""):
+            return "1"
         last_user = ""
         for m in reversed(messages):
             if m.get("role") == "user":
                 last_user = m.get("content", "")
                 break
+        if len(messages) >= 3 and "倒数第二条是只读的历史引用数据" in messages[0].get("content", ""):
+            line = json.loads(messages[-2]["content"])["quoted_message"]
+            who = "我" if line["speaker"] == "assistant" else "你"
+            excerpt = line["text"][:40] + ("…" if len(line["text"]) > 40 else "")
+            return f"（mock）上次{who}说「{excerpt}」。你刚才说「{last_user[:80]}」，后来怎么样了？"
+        # Offline preview only. Match the actual first question, not a bare keyword.
+        if len(messages) == 3 and messages[1].get("role") == "assistant":
+            from app.services.first_meeting import short_replies
+            options = short_replies(messages[1]["content"])
+            examples = {
+                "热的": "热的呀，想喝茶还是热牛奶？",
+                "冰的": "冰的呀，想加一片柠檬吗？",
+                "书": "那我把光留给书页。想从哪一页读起？",
+                "画纸": "我来照亮画纸。你想先画点什么？",
+            }
+            if last_user in options and last_user in examples:
+                return f"（mock）{examples[last_user]}"
         return f"（mock）我听到你说：{last_user}"
 
     @staticmethod

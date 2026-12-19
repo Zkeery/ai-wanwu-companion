@@ -23,10 +23,16 @@ it('does not turn a disconnected stream or generating done into success', async 
 it('surfaces generation error events', async () => {
   await expect(consumeCreation(stream('event: error\ndata: {"error":{"message":"生成失败"}}\n\n'), vi.fn(), new AbortController().signal)).rejects.toThrow('生成失败');
 });
-it('uses multipart and a stable idempotency key without a JSON content type', async () => {
+it.each([false, true])('uses multipart and a stable key, sending choose_object only when opted in (%s)', async manual => {
   const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ id: 1, status: 'done', objects: [{ id: 2, label: '杯子' }] })));
   vi.stubGlobal('fetch', fetcher);
-  try { await creationApi.upload(new File(['image'], 'cup.png'), 'request-key', new AbortController().signal); const init = fetcher.mock.calls[0][1]; expect(init.body).toBeInstanceOf(FormData); expect(init.headers).toEqual({ 'Idempotency-Key': 'request-key' }); }
+  try {
+    await creationApi.upload(new File(['image'], 'cup.png'), 'request-key', new AbortController().signal, null, undefined, manual);
+    const init = fetcher.mock.calls[0][1];
+    expect(init.body).toBeInstanceOf(FormData);
+    expect(init.body.get('choose_object')).toBe(manual ? 'true' : null);
+    expect(init.headers).toEqual({ 'Idempotency-Key': 'request-key' });
+  }
   finally { vi.unstubAllGlobals(); }
 });
 it('rejects oversized, empty and unsupported input before sending', () => {
@@ -80,4 +86,8 @@ it('correlates diagnostic upload and generation without changing idempotency or 
     expect(fetcher.mock.calls[1][1].headers['X-Generation-Trace']).toBe(trace);
     expect(JSON.parse(fetcher.mock.calls[1][1].body)).not.toHaveProperty('trace');
   } finally { vi.unstubAllGlobals(); }
+});
+
+it('retains the server review requirement on photo upload',()=>{
+  expect(parsePhoto({id:1,status:'done',requires_review:true,objects:[{id:2,label:'香水瓶'}]}).requires_review).toBe(true);
 });

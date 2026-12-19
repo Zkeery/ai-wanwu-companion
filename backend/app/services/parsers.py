@@ -18,12 +18,17 @@ class ParseError(ValueError):
     """模型输出不符合预期结构。"""
 
 
+class MissingPersona(ParseError):
+    """A recognizer's character profile has no usable personality."""
+
+
 @dataclass
 class RecognizedObject:
     label: str
     visual_features: str = ""
     concept: Persona | None = None
     category: str = "unknown"
+    requires_review: bool = False
 
 
 @dataclass
@@ -96,7 +101,7 @@ def _recognition_concept(item: dict, index: int) -> Persona | None:
         raise
 
 
-def parse_recognize(text: str) -> list[RecognizedObject]:
+def parse_recognize(text: str, *, review_missing_persona: bool = False) -> list[RecognizedObject]:
     """解析识别结果为对象列表；畸形输出、缺字段时抛 ParseError。"""
     data = _load_json(text, reorder_recognition_tail=True)
     if isinstance(data, dict):
@@ -116,7 +121,16 @@ def parse_recognize(text: str) -> list[RecognizedObject]:
         features = item.get("visual_features", "")
         if not isinstance(features, str) or len(features.strip()) > 500:
             raise ParseError("照片特征应为不超过500字的文字")
-        concept = _recognition_concept(item, index)
+        requires_review = False
+        try:
+            concept = _recognition_concept(item, index)
+        except MissingPersona:
+            # Never interpret a character name as the object, borrow a
+            # secondary profile or save a partially validated profile.
+            if not review_missing_persona or not isinstance(item.get("label"), str) or not item["label"].strip():
+                raise
+            concept = None
+            requires_review = True
         category = item.get("category", "unknown")
         if not isinstance(category, str) or category not in CATEGORIES:
             raise ParseError("识别类别无效")
@@ -124,7 +138,8 @@ def parse_recognize(text: str) -> list[RecognizedObject]:
             concept.salient_features = _clip_text(item.get("salient_features"), 120)
             concept.body_parts = _clip_text(item.get("body_parts"), 160)
             concept.pose = _clip_text(item.get("pose"), 80)
-        objects.append(RecognizedObject(label=label.strip(), visual_features=features.strip(), concept=concept, category=category))
+        objects.append(RecognizedObject(label=label.strip(), visual_features=features.strip(), concept=concept,
+                                        category=category, requires_review=requires_review))
     if not objects:
         raise ParseError("识别结果为空")
     # Validate every item first, including those outside the display limit.
@@ -141,7 +156,7 @@ def parse_persona(text: str) -> Persona:
     if not isinstance(name, str) or not name.strip():
         raise ParseError("人设输出缺少有效的 name")
     if not isinstance(persona, str) or not persona.strip():
-        raise ParseError("人设输出缺少有效的 persona")
+        raise MissingPersona("人设输出缺少有效的 persona")
     return Persona(name=name.strip(), persona=persona.strip())
 
 

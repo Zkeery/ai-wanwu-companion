@@ -9,7 +9,7 @@ const CELL=84,COLS=6,SIZE=CELL*COLS,FACE_INDEX=new Map(FACES.map((text,index)=>[
 type Tile={text:string|null;actorId:number;seatId:string;role:'hand'|'meld'|'discard';x:number;z:number;yaw:number;width:number;depth:number;height:number;standing:boolean;faceVisible:boolean;hidden:'hand'|'meld'|null};
 type ViewInput={tiles:Tile[];wall:number;signature:string;logicalTiles:number;totalTiles:number;rules:'basic'|'sichuan';wonActorIds:number[];pendingDiscard:boolean;heldDraw:boolean;faceCount:number;hiddenHandCount:number;hiddenMeldCount:number;standingCount:number;faceDownHandCount:number};
 
-function inputOf(snapshot:HomeMahjongGameSnapshot):ViewInput|null {
+function inputOf(snapshot:HomeMahjongGameSnapshot,privateHands=false):ViewInput|null {
   if(!snapshot)return null;
   const rules=snapshot.rules??'basic',totalTiles=snapshot.totalTiles??(rules==='sichuan'?108:136);
   if(!['basic','sichuan'].includes(rules)||totalTiles!==(rules==='sichuan'?108:136)||!['playing','won','exhausted'].includes(snapshot.status)||snapshot.players.length!==4||!Number.isInteger(snapshot.wallRemaining)||snapshot.wallRemaining<0||snapshot.wallRemaining>totalTiles)return null;
@@ -25,7 +25,7 @@ function inputOf(snapshot:HomeMahjongGameSnapshot):ViewInput|null {
     usedSeats.add(seat);usedActors.add(player.actorId);
     const turn=-seat*Math.PI/2,c=Math.cos(turn),s=Math.sin(turn);
     function add(text:string,role:Tile['role'],x:number,z:number,width:number,depth:number,hidden:Tile['hidden']=null,standing=hidden==='hand'){if(!validFace(text))return false;tiles.push({text,actorId:player.actorId,seatId:player.seatId,role,x:x*c+z*s,z:-x*s+z*c,yaw:Math.PI+turn,width,depth:standing?.018:depth,height:standing?.064:.022,standing,faceVisible:hidden===null,hidden});return true;}
-    const revealHand=rules==='sichuan'?sichuanEnded:wonActorIds.includes(player.actorId),standHand=!revealHand&&!(rules==='sichuan'&&player.won===true);
+    const revealHand=!privateHands && (rules==='sichuan'?sichuanEnded:wonActorIds.includes(player.actorId)),standHand=!revealHand&&!(rules==='sichuan'&&player.won===true);
     const held=snapshot.phase==='hold'&&event?.kind==='draw'&&event.actorId===player.actorId?player.hand.lastIndexOf(event.tile??''):-1;
     for(let i=0;i<player.hand.length;i++){if(!validFace(player.hand[i]))return null;if(i===held){heldDraw=true;continue;}if(!add(player.hand[i],'hand',(i-(player.hand.length-1)/2)*.044,-.51,.041,.058,revealHand?null:'hand',standHand))return null;}
     const melds=player.melds.flatMap(meld=>meld.tiles);
@@ -36,7 +36,7 @@ function inputOf(snapshot:HomeMahjongGameSnapshot):ViewInput|null {
       const suit=meld.tiles[0]?.at(-1),numbers=meld.tiles.map(text=>NUMERALS.indexOf(text[0])).sort((a,b)=>a-b);
       return !['万','筒','条'].includes(suit??'')||meld.tiles.some(text=>text.length!==2||text.at(-1)!==suit||!FACE_INDEX.has(text))||numbers[0]<0||numbers[1]!==numbers[0]+1||numbers[2]!==numbers[1]+1;
     }))return null;
-    let meldIndex=0;for(const meld of player.melds)for(const text of meld.tiles){if(!add(text,'meld',(meldIndex-(melds.length-1)/2)*.036,-.39,.034,.05,meld.concealed===true&&!sichuanEnded?'meld':null))return null;meldIndex++;}
+    let meldIndex=0;for(const meld of player.melds)for(const text of meld.tiles){if(!add(text,'meld',(meldIndex-(melds.length-1)/2)*.036,-.39,.034,.05,meld.concealed===true&&(privateHands||!sichuanEnded)?'meld':null))return null;meldIndex++;}
     logicalVisible+=player.hand.length+melds.length+player.discards.length;
     for(let i=0;i<player.discards.length;i++){const text=player.discards[i];if(!validFace(text))return null;if(pending&&event?.actorId===player.actorId&&i===player.discards.length-1&&event.tile===text){pendingDiscard=true;continue;}pendingDiscards.push({text,actorId:player.actorId,seatId:player.seatId});discarded++;}
   }
@@ -98,7 +98,7 @@ function atlas():THREE.CanvasTexture|null {
   }catch{return null;}
 }
 
-function geometry(input:ViewInput){
+function geometry(input:ViewInput,physicalWall=false){
   const bodies:THREE.BufferGeometry[]=[],faces:THREE.BufferGeometry[]=[];
   const colorize=(shape:THREE.BufferGeometry,color:string)=>{const value=new THREE.Color(color),values=new Float32Array(shape.getAttribute('position').count*3);for(let i=0;i<values.length;i+=3){values[i]=value.r;values[i+1]=value.g;values[i+2]=value.b;}shape.setAttribute('color',new THREE.BufferAttribute(values,3));};
   try{
@@ -110,7 +110,7 @@ function geometry(input:ViewInput){
       const index=FACE_INDEX.get(tile.text!)!,u=(index%COLS)/COLS,v=Math.floor(index/COLS)/COLS,uv=face.getAttribute('uv'),margin=3/SIZE;
       for(let i=0;i<uv.count;i++)uv.setXY(i,u+margin+uv.getX(i)*(1/COLS-2*margin),1-v-1/COLS+margin+uv.getY(i)*(1/COLS-2*margin));faces.push(face);
     }
-    if(input.wall){const wall=new THREE.BoxGeometry(.07+input.wall/input.totalTiles*.2,.032,.04);wall.translate(0,.82,.311);colorize(wall,'#6c806d');bodies.push(wall);}
+    if(input.wall&&!physicalWall){const wall=new THREE.BoxGeometry(.07+input.wall/input.totalTiles*.2,.032,.04);wall.translate(0,.82,.311);colorize(wall,'#6c806d');bodies.push(wall);}
     const empty=()=>new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([],3)).setAttribute('normal',new THREE.Float32BufferAttribute([],3)).setAttribute('uv',new THREE.Float32BufferAttribute([],2));
     return{body:bodies.length?mergeGeometries(bodies,false)??empty():empty(),face:faces.length?mergeGeometries(faces,false)??empty():empty()};
   }finally{bodies.forEach(value=>value.dispose());faces.forEach(value=>value.dispose());}
@@ -129,7 +129,7 @@ export function createHomeMahjongGameView(scene:THREE.Scene){
     if(world!==worldRef||table!==tableRef)reset();
     if(!texture){texture=atlas();if(!texture)return;}
     if(signature===input.signature&&group){group.userData.snapshot.phase=snapshot.phase;group.userData.snapshot.phaseProgress=snapshot.phaseProgress;group.userData.snapshot.turnActorId=snapshot.turnActorId;return;}
-    let shapes:ReturnType<typeof geometry>;try{shapes=geometry(input);}catch{return;}
+    let shapes:ReturnType<typeof geometry>;try{shapes=geometry(input,!!table.userData.physicalWall);}catch{return;}
     if(!group){
       group=new THREE.Group();group.name='home-mahjong-game-view';group.userData.mahjongGameView=true;group.userData.ownerSceneId=scene.uuid;
       const bodyMaterial=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.85,metalness:0,vertexColors:true}),faceMaterial=new THREE.MeshStandardMaterial({map:texture,color:'#ffffff',roughness:.86,metalness:0});
@@ -138,7 +138,7 @@ export function createHomeMahjongGameView(scene:THREE.Scene){
     }else{body!.geometry.dispose();face!.geometry.dispose();body!.geometry=shapes.body;face!.geometry=shapes.face;}
     signature=input.signature;group.userData.snapshot={revision:snapshot.revision,status:snapshot.status,rules:input.rules,totalTiles:input.totalTiles,wonActorIds:[...input.wonActorIds],turnActorId:snapshot.turnActorId,phase:snapshot.phase,phaseProgress:snapshot.phaseProgress,wallRemaining:input.wall,logicalTileCount:input.logicalTiles,renderedTileCount:input.tiles.length,faceCount:input.faceCount,hiddenHandCount:input.hiddenHandCount,hiddenMeldCount:input.hiddenMeldCount,standingCount:input.standingCount,faceDownHandCount:input.faceDownHandCount,pendingDiscard:input.pendingDiscard,heldDraw:input.heldDraw,proxyExcludedCount:Number(input.pendingDiscard)+Number(input.heldDraw),tiles:input.tiles.map(({text,...tile})=>({...tile,text:tile.faceVisible?text:null}))};
   }
-  function update(world:THREE.Object3D|null,snapshot:HomeMahjongGameSnapshot){render(world,world?inputOf(snapshot):null,snapshot);}
+  function update(world:THREE.Object3D|null,snapshot:HomeMahjongGameSnapshot,privateHands=false){render(world,world?inputOf(snapshot,privateHands):null,snapshot);}
   function updatePublic(world:THREE.Object3D|null,snapshot:PublicSharedMahjongSnapshot|null,progress=1){const game=snapshot?.game;if(!game){reset();return;}const phaseProgress=Math.max(0,Math.min(1,Number.isFinite(progress)?progress:1));render(world,publicInputOf(snapshot!,phaseProgress),{revision:game.revision,status:game.status,phase:game.phase,phaseProgress,turnActorId:game.turn_character_id});}
   return{update,updatePublic,reset,dispose(){if(disposed)return;reset();disposed=true;}};
 }

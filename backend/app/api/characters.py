@@ -23,6 +23,7 @@ from app.living.store import spaces as living_spaces
 from app.living.rules import LivingError
 from app.models.models import Character, LivingMembership, Object, User, Recreation
 from app.schemas.schemas import CharacterCreate, CharacterOut, CharacterOverview, CharacterRename
+from app.services.first_meeting import first_question
 from app.services.character_overview import character_overviews
 from app.services.model_client import ModelClient
 from app.services.character_generation import finish_character
@@ -373,16 +374,21 @@ def _generation_response(character_id, label, visual_features, concept, user_id,
                     raise RuntimeError("角色已删除")
                 db_ch.name = result.name
                 db_ch.persona = result.persona
-                db_ch.opening_line = result.opening_line
+                db_ch.opening_line = first_question(label, visual_features)
                 db_ch.image_path = image_path
-                db_ch.generation_brief_json = json.dumps(generation_brief(label, result.name, result.persona, visual_features, persona.appearance_description, archetype), ensure_ascii=False)
+                db_ch.generation_brief_json = json.dumps(generation_brief(
+                    label, result.name, result.persona, visual_features, persona.appearance_description,
+                    archetype, image_path=image_path), ensure_ascii=False)
                 db_ch.status = "ready"
                 from app.services.motion_preparation import enqueue_preparation
                 enqueue_preparation(session, db_ch)
                 from app.services.motion_generation import register_request
                 register_request(session, db_ch)
-                from app.services.courtyard_mesh import enqueue as enqueue_courtyard_mesh
-                enqueue_courtyard_mesh(session, db_ch)
+                # The saved articulated design is the new scene asset. Do not
+                # also submit its portrait for an unused, unrigged external GLB.
+                if db_ch.biped is None:
+                    from app.services.courtyard_mesh import enqueue as enqueue_courtyard_mesh
+                    enqueue_courtyard_mesh(session, db_ch)
                 quota.settle(session, charge_id, success=True)
                 session.commit()
                 saved = True

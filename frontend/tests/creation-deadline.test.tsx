@@ -13,7 +13,7 @@ function page(extra = {}) { return <CreationDeadline startedAt={startedAt} compl
 it('signals at 8000ms, with no automatic request, including when waiting for the image', async () => {
   render(page()); await tick(5000); expect(screen.queryByLabelText('生成等待状态')).not.toBeInTheDocument();
   await tick(2999); expect(screen.queryByLabelText('生成等待状态')).not.toBeInTheDocument();
-  await tick(1); expect(screen.getByText('这次等待已超过8秒，伙伴还没完整显示。')).toBeVisible();
+  await tick(1); expect(screen.getByText('伙伴还在准备，再等一会儿就好。')).toBeVisible();
   expect(creationApi.receipt).not.toHaveBeenCalled(); expect(creationApi.byObject).not.toHaveBeenCalled();
 });
 it('only queries the original receipt, does not regenerate, and serializes clicks', async () => {
@@ -43,9 +43,9 @@ it('allows a manual recheck after a read failure without losing the original rec
   expect(screen.getByText('照片已识别，原流程会继续处理，不用重复上传。')).toBeVisible();
   expect(creationApi.receipt).toHaveBeenCalledTimes(2);
 });
-it('late successful display remains over budget, while <=8000ms display does not', async () => {
+it('late successful display does not show an internal timing target', async () => {
   const view=render(page());await tick();view.rerender(page({completedMs:8000.1}));
-  expect(screen.getByText('伙伴已显示，但本次超过了8秒目标。')).toBeVisible();
+  expect(screen.queryByText(/8秒/)).not.toBeInTheDocument();
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
   view.rerender(page({completedMs:8000}));expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });

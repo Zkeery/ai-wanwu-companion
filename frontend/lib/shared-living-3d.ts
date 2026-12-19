@@ -1,6 +1,8 @@
+import { bipedFields, type BipedDesign } from './biped-design';
 import { activityEvidence, companionPosition, gatheringCompanionArea, type Gathering } from './gatherings';
 
 export type Avatar3D = {
+  biped?:BipedDesign;
   version: 1; kind: 'cup' | 'bouquet' | 'plant' | 'fruit' | 'garment' | 'creature' | 'unavailable';
   body: string; accent: string; detail: string; seed: number; source: 'procedural_existing_features';
 };
@@ -12,7 +14,7 @@ export function parseAvatar3D(value: unknown, id: number): Avatar3D {
   if (v.version !== 1 || typeof v.kind !== 'string' || !kinds.includes(v.kind) || v.source !== 'procedural_existing_features'
     || !['body', 'accent', 'detail'].every(k => typeof v[k] === 'string' && /^#[a-f0-9]{6}$/i.test(v[k] as string))
     || typeof v.seed !== 'number' || !Number.isInteger(v.seed) || v.seed < 0 || v.seed > 0xffffffff) return empty;
-  return { version: 1, kind: v.kind as Avatar3D['kind'], body: v.body as string, accent: v.accent as string, detail: v.detail as string, seed: v.seed, source: 'procedural_existing_features' };
+  return { ...bipedFields(v.biped), version: 1, kind: v.kind as Avatar3D['kind'], body: v.body as string, accent: v.accent as string, detail: v.detail as string, seed: v.seed, source: 'procedural_existing_features' };
 }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export function worldAnchor(g: Gathering, id: number): { x: number; z: number } | null {

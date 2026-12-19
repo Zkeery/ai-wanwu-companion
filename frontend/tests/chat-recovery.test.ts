@@ -15,6 +15,18 @@ it('keeps one recoverable chat receipt without secure-context randomUUID', () =>
     expect(pendingChat(77)).toEqual({ requestId: id, message: 'HTTP聊天验收' });
   } finally { vi.unstubAllGlobals(); }
 });
+it('preserves quoted request identity and leaves even an identical ordinary draft alone', async () => {
+  const quote = { message_id: 55, starred_at: '2026-12-16T08:00:00', space_id: 'home' };
+  const key = reserveChat(77, '我试过了', quote);
+  writeChatDraft(77, '我试过了');
+  expect(reserveChat(77, '我试过了', quote)).toBe(key);
+  expect(() => reserveChat(77, '我试过了')).toThrow('核对');
+  expect(() => reserveChat(77, '我试过了', { ...quote, message_id: 56 })).toThrow('核对');
+  vi.spyOn(api, 'chatRequest').mockResolvedValue('completed');
+  expect(await recoverPendingChat(77)).toBe(false);
+  expect(readChatDraft(77)).toBe('我试过了');
+  expect(pendingChat(77)).toBeNull();
+});
 it('reuses one key and rejects changing an unresolved request', () => {
   const key = reserveChat(77, '种树');
   expect(reserveChat(77, '种树')).toBe(key);

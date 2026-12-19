@@ -76,7 +76,7 @@ describe('rotatable home rooms preserve saved data', () => {
   });
   it('recovers from a WebGL failure with the same saved state and keeps companion selection usable',()=>{
     const g=snapshot(),before=JSON.stringify(g),choose=vi.fn();render(<SharedLivingWorld3D gathering={g} focusedId={null} onSelect={choose} animate />);
-    act(()=>screen.getByTestId('living3d-canvas').dispatchEvent(new CustomEvent('living3d-lost')));expect(screen.getByRole('status')).toHaveTextContent('立体画面暂时无法显示');
+    act(()=>screen.getByTestId('living3d-canvas').dispatchEvent(new CustomEvent('living3d-lost')));expect(screen.getByRole('status')).toHaveTextContent('当前无法打开立体画面');
     fireEvent.click(screen.getByRole('button',{name:'查看杯子伙伴的生活近况'}));expect(choose).toHaveBeenCalledWith(4);fireEvent.click(screen.getByRole('button',{name:'重新打开立体画面'}));
     expect(createLivingWorld).toHaveBeenCalledTimes(2);expect(gpuBoundary.instances[0].dispose).toHaveBeenCalledOnce();expect(JSON.stringify(g)).toBe(before);expect(fetch).not.toHaveBeenCalled();
   });

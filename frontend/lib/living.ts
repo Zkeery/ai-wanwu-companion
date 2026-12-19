@@ -17,7 +17,7 @@ export function privateLivingWorld(space: LivingSpace, present: readonly Charact
     members: [{ id: owner, name: '我', manager: true }],
     companions: resident ? [{ id: resident.id, name: resident.name, owner_id: owner, activity: space.world!.activity,
       area: space.world!.area, x: .5, y: .5, dialogue_allowed: false,
-      ...(space.avatar3d ? { avatar3d: space.avatar3d } : {}),
+      ...(space.avatar3d ? { avatar3d: { ...space.avatar3d, ...(resident.biped ? {biped: resident.biped} : {}) } } : {}),
       ...(portrait ? { portrait } : {}),
       ...(space.world!.leisure ? { leisure: { ...space.world!.leisure } } : {}),
     }] : [],

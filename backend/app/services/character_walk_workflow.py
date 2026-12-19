@@ -205,6 +205,19 @@ def _finish_candidate(root: Path, record: dict) -> None:
     _save(root, record)
 
 
+def _provider_key() -> str:
+    """Project file wins. The server environment is used only when that file has no key."""
+    file_value = dotenv_values(BASE_DIR.parent / '.env', interpolate=False).get('AIHUBMIX_API_KEY')
+    values = [file_value] if isinstance(file_value, str) else []
+    env_value = os.environ.get('AIHUBMIX_API_KEY')
+    if isinstance(env_value, str) and env_value not in values:
+        values.append(env_value)
+    for key in values:
+        if key.strip() and not any(c.isspace() for c in key):
+            return key
+    return ''
+
+
 def generate_candidate(cid: int, owner: str, *, expected_source_sha256: str,
                        approval_ref: str, price_verified_on: str, accept_metered_cost: bool,
                        root: Path = DEFAULT_ROOT, provider=None, activity: str = 'walk') -> dict:
@@ -214,8 +227,8 @@ def generate_candidate(cid: int, owner: str, *, expected_source_sha256: str,
     initial = plan(cid, owner, activity=activity)
     if initial['source_sha256'] != expected_source_sha256:
         raise AtlasProviderError('source_not_approved')
-    key = dotenv_values(BASE_DIR.parent / '.env', interpolate=False).get('AIHUBMIX_API_KEY')
-    if not isinstance(key, str) or not key.strip() or any(c.isspace() for c in key):
+    key = _provider_key()
+    if not key:
         raise AtlasProviderError('provider_not_configured')
     job_id = _digest(approval_ref.encode())
     record = _reserve(cid, owner, job_id, root, 'generated', activity)

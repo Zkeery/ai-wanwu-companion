@@ -15,18 +15,17 @@ from app.core.errors import api_error
 from app.core.security import hash_token
 from app.models.models import Character, GuestAccount, GuestDaily, GuestSignup, User
 
-DAILY_COMPANION_LIMIT = "今天的游客伙伴名额已经用完，明天再来。已有的伙伴还在，也可以用邀请码登录。"
+DAILY_COMPANION_LIMIT = "今天的游客伙伴名额已经用完，明天再来。已有的伙伴还在。"
 DAILY_CHAT_LIMIT = "今天的游客聊天名额已经用完，明天再来。已有的聊天还在。"
-IP_LIMIT = "这个网络一小时内开启的体验账号已经够多了，请稍后再试，或使用邀请码登录。"
-RECOGNITION_LIMIT = "今天识别照片的次数已经用完，明天再来，或使用邀请码登录。"
+RECOGNITION_LIMIT = "今天识别照片的次数已经用完，明天再来。"
 
 
 def _companion_limit() -> str:
-    return f"体验账号最多认识 {get_settings().guest_companions_per_user} 个伙伴。已有的伙伴还在，可以用邀请码登录后继续。"
+    return f"体验账号最多认识 {get_settings().guest_companions_per_user} 个伙伴。已有的伙伴还在，只属于这个体验账号。"
 
 
 def _chat_limit() -> str:
-    return f"体验账号最多聊 {get_settings().guest_messages_per_user} 句。之前的聊天还在，可以用邀请码登录后继续。"
+    return f"体验账号最多聊 {get_settings().guest_messages_per_user} 句。之前的聊天还在，只属于这个体验账号。"
 
 
 def is_guest(user) -> bool:
@@ -90,7 +89,8 @@ def create_guest(db: Session, source: str) -> User:
         GuestSignup.source_hash == source_hash, GuestSignup.created_at >= cutoff).count()
     if used >= settings.guest_accounts_per_ip_per_hour:
         db.rollback()
-        raise api_error(429, "guest_ip_limited", IP_LIMIT)
+        login = "用手机号注册或登录" if get_settings().auth_mode == "sms" else "使用邀请码登录"
+        raise api_error(429, "guest_ip_limited", f"当前网络的体验账号已达每小时上限。请稍后再试，或{login}。")
     alias = "g" + secrets.token_hex(5)
     while db.query(User).filter_by(phone=alias).first():
         alias = "g" + secrets.token_hex(5)

@@ -148,3 +148,18 @@ def test_recall_removes_appearance_and_nonowner_cannot_recall(ready_character_id
     after = command(store, before, 'recall', character_id=ready_character_id)
     assert after['companions'] == []
     assert store.read('second-member', group['id'])['companions'] == []
+
+
+def test_new_guest_only_shares_bounded_geometry(ready_character_id):
+    from app.living.biped import design
+    cid = ready_character_id
+    spec = design("台灯", "橙色和米白色")
+    with SessionLocal() as db:
+        db.get(Character, cid).generation_brief_json = json.dumps({
+            "biped": {**spec, "private": "not-shared"}, "prompt": "not-shared"})
+        db.commit()
+    store, group = _visited(cid)
+    group = member(store, group, 'second-member')
+    avatar = store.read('second-member', group['id'])['companions'][0]['avatar3d']
+    assert avatar['biped'] == spec
+    assert "not-shared" not in json.dumps(avatar)

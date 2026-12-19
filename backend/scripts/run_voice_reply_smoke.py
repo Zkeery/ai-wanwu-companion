@@ -51,11 +51,13 @@ def prepare_cases():
     from sqlalchemy import create_engine, insert
     from sqlalchemy.orm import Session
     from app.living.store import metadata
+    from app.models.models import Character
     from app.services.chat import build_messages
     from app.services.voice import append_mood_context, preferences
 
     engine = create_engine("sqlite://")
     metadata.create_all(engine, tables=[preferences])
+    Character.__table__.create(engine)
     prepared = []
     for index, case in enumerate(CASES, 1):
         history = [SimpleNamespace(role=role, content=content) for role, content in case.get("history", [])]
@@ -63,6 +65,9 @@ def prepare_cases():
         messages = build_messages(character, [], history, case["text"],
             {"rain": 0, "tree": 0, "cloud": 0, "sound": 1}, case.get("actions", set()))
         with Session(engine) as db:
+            # Exercise the same ownership check as actual voice replies.
+            db.execute(insert(Character.__table__).values(id=index, object_id=index,
+                owner_id="synthetic-evaluation", name=character.name, persona=character.persona, opening_line=""))
             db.execute(insert(preferences).values(character_id=index, owner_id="synthetic-evaluation",
                 voice="Tingting", mood=case.get("mood"), automatic=int(case.get("automatic", True)),
                 mood_source="user" if case.get("mood") else "none"))

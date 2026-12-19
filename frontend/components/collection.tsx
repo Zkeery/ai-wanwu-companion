@@ -7,9 +7,24 @@ import { useRouter } from 'next/navigation';
 import { Camera, Flower2, House, LogOut, MessageCircle } from 'lucide-react';
 import { api, ApiError, errorText } from '@/lib/api';
 import { clearToken, getToken, setToken } from '@/lib/auth';
-import { withBasePath } from '@/lib/base-path';
+import pencil from '../public/home-examples/pencil.webp';
+import pencilObject from '../public/home-examples/pencil-object.webp';
+import pot from '../public/home-examples/pot.webp';
+import potObject from '../public/home-examples/pot-object.webp';
+import headphones from '../public/home-examples/headphones.webp';
+import headphonesObject from '../public/home-examples/headphones-object.webp';
+import book from '../public/home-examples/book.webp';
+import bookObject from '../public/home-examples/book-object.webp';
+import dragon from '../public/home-examples/dragon.webp';
+import dragonObject from '../public/home-examples/dragon-object.webp';
+import flower from '../public/home-examples/flower.webp';
+import flowerObject from '../public/home-examples/flower-object.webp';
+import cream from '../public/home-examples/cream.webp';
+import creamObject from '../public/home-examples/cream-object.webp';
+import cup from '../public/home-examples/cup.webp';
+import cupObject from '../public/home-examples/cup-object.webp';
 import { imageUrl, sceneNames, type CharacterOverview } from '@/lib/contracts';
-import { Brand, Loading, Notice } from './common';
+import { Brand, Loading, Modal, Notice } from './common';
 import AuthModal from './auth-modal';
 import PublicationDialog from './publication-dialog';
 import { clearCollectionPosition, readCollectionPosition, rememberCollectionPosition } from '@/lib/collection-position';
@@ -17,14 +32,14 @@ import { themeName } from '@/lib/themes';
 import { preloadLivingTextures } from '@/lib/living-asset-preload';
 
 const examples = [
-  { id: 'pencil', name: '小彩', object: '彩色铅笔' },
-  { id: 'pot', name: '陶陶', object: '陶土花盆' },
-  { id: 'headphones', name: '听听', object: '头戴耳机' },
-  { id: 'book', name: '页页', object: '一本旧书' },
-  { id: 'dragon', name: '小龙', object: '彩色铅笔' },
-  { id: 'flower', name: '朵朵', object: '非洲菊' },
-  { id: 'cream', name: '沫沫', object: '咖啡杯' },
-  { id: 'cup', name: '小杯', object: '咖啡杯' },
+  { id: 'pencil', name: '小彩', object: '彩色铅笔', portrait: pencil, source: pencilObject },
+  { id: 'pot', name: '陶陶', object: '陶土花盆', portrait: pot, source: potObject },
+  { id: 'headphones', name: '听听', object: '头戴耳机', portrait: headphones, source: headphonesObject },
+  { id: 'book', name: '页页', object: '一本旧书', portrait: book, source: bookObject },
+  { id: 'dragon', name: '小龙', object: '彩色铅笔', portrait: dragon, source: dragonObject },
+  { id: 'flower', name: '朵朵', object: '非洲菊', portrait: flower, source: flowerObject },
+  { id: 'cream', name: '沫沫', object: '咖啡杯', portrait: cream, source: creamObject },
+  { id: 'cup', name: '小杯', object: '咖啡杯', portrait: cup, source: cupObject },
 ] as const;
 
 function FirstMeeting({ children }: { children: ReactNode }) {
@@ -32,8 +47,8 @@ function FirstMeeting({ children }: { children: ReactNode }) {
     <h1 id="first-meeting-title">拍一下身边的东西，<br />它就变成你的伙伴</h1>
     <ul className="example-cards" aria-label="示例：身边的东西变成的伙伴">
       {examples.map(example => <li key={example.id} className="example-card">
-        <img className="example-portrait" src={withBasePath(`/home-examples/${example.id}.webp`)} alt={`${example.object}变成的伙伴${example.name}`} width={480} height={640} />
-        <span className="example-source"><img src={withBasePath(`/home-examples/${example.id}-object.webp`)} alt={`原来的${example.object}`} width={160} height={160} /></span>
+        <img className="example-portrait" src={example.portrait.src} alt={`${example.object}变成的伙伴${example.name}`} width={480} height={640} />
+        <span className="example-source"><img src={example.source.src} alt={`原来的${example.object}`} width={160} height={160} /></span>
         <span className="example-name"><strong>{example.name}</strong><small>来自{example.object}</small></span>
       </li>)}
     </ul>
@@ -43,6 +58,8 @@ function FirstMeeting({ children }: { children: ReactNode }) {
 
 export default function Collection() {
   const router = useRouter();
+  const [confirmExit, setConfirmExit] = useState(false);
+  const [needsLoginCheck, setNeedsLoginCheck] = useState(false);
   const [guestBusy, setGuestBusy] = useState(false);
   const [items, setItems] = useState<CharacterOverview[] | null>(null), [error, setError] = useState(''), [revision, setRevision] = useState(0);
   const [authed, setAuthed] = useState<boolean | null>(null), [showAuth, setShowAuth] = useState(false);
@@ -56,7 +73,7 @@ export default function Collection() {
     let active = true;
     (async () => {
       if (!getToken()) { if (active) setAuthed(false); return; }
-      try { const user = await api.auth.me(); if (active) { setOwnerId(user.id); setAuthed(true); } }
+      try { const user = await api.auth.me(); if (active) { setOwnerId(user.id); setNeedsLoginCheck(!user.phone); setAuthed(true); } }
       catch (e) { if (active) { if (e instanceof ApiError && e.status === 401) setAuthed(false); else setError(errorText(e)); } }
     })();
     return () => { active = false; };
@@ -91,10 +108,23 @@ export default function Collection() {
 
   function loggedIn() { setShowAuth(false); setAuthed(null); setOwnerId(null); setItems(null); positionRestored.current = false; setAuthCheck(n => n + 1); }
 
-  async function logout() {
+  async function logout(confirmed = false) {
     if (logoutLock.current) return;
     logoutLock.current = true; setLoggingOut(true); setError('');
-    try { await api.auth.logout(); clearToken(); setAuthed(false); setOwnerId(null); setItems(null); }
+    const account = getToken();
+    try {
+      // Invite users also have no public phone number. Only the quota scope
+      // distinguishes them from a guest without exposing the internal login.
+      if (needsLoginCheck && !confirmed) {
+        const credits = await api.generationCredits().catch(() => null);
+        if (getToken() !== account) return;
+        if (!credits || credits.scope === 'guest') { setConfirmExit(true); return; }
+      }
+      setConfirmExit(false);
+      await api.auth.logout();
+      if (getToken() !== account) return;
+      clearToken(); setAuthed(false); setOwnerId(null); setItems(null);
+    }
     catch (e) { setError(errorText(e)); }
     finally { logoutLock.current = false; setLoggingOut(false); }
   }
@@ -113,8 +143,11 @@ export default function Collection() {
       <header className="site-header"><Brand /></header>
       <main className="collection">
         <FirstMeeting>
-          <button className="button primary first-meeting-cta" type="button" disabled={guestBusy} onClick={() => void startGuest()}><Camera size={22} aria-hidden="true" />拍一样东西</button>
-          <button className="guest-login" type="button" disabled={guestBusy} onClick={() => setShowAuth(true)}>{process.env.NEXT_PUBLIC_AUTH_MODE === 'invite' ? '已有账号？用邀请码登录' : '已有账号？登录'}</button>
+          <div className="guest-choices">
+            <button className="button guest-signin" type="button" disabled={guestBusy} onClick={() => setShowAuth(true)}>{process.env.NEXT_PUBLIC_AUTH_MODE === 'invite' ? '已有账号？用邀请码登录' : '手机号注册或登录'}</button>
+            <button className="button primary first-meeting-cta" type="button" disabled={guestBusy} onClick={() => void startGuest()}><Camera size={22} aria-hidden="true" />拍一样东西</button>
+          </div>
+          <p className="guest-explainer">直接拍照会创建体验账号，退出后无法找回。想留下伙伴，请先登录。</p>
           {error && <p className="form-error" role="alert">{error}</p>}
         </FirstMeeting>
       </main>
@@ -123,6 +156,13 @@ export default function Collection() {
   }
 
   return <div className="shell toy-shell v12-home">
+    {confirmExit && <Modal title="确定要退出吗？" close={() => setConfirmExit(false)}>
+      <p className="modal-copy">如果你用的是体验账号，退出后无法再登录。已有的伙伴、聊天和住处不会转到新账号。</p>
+      <div className="guest-exit-actions">
+        <button className="button primary" type="button" onClick={() => setConfirmExit(false)}>留下来</button>
+        <button className="button" type="button" disabled={loggingOut} onClick={() => void logout(true)}>仍然退出</button>
+      </div>
+    </Modal>}
     <header className="site-header"><Brand /><button className="button nav-auth" disabled={loggingOut} onClick={() => void logout()}><LogOut size={16} />退出</button></header>
     <main className="collection">
       {error ? <Notice retry={() => { setError(''); setRevision(n => n + 1); }}>{error}</Notice> : items === null ? <Loading /> : items.length === 0 ? <FirstMeeting><Link className="button primary first-meeting-cta" href="/companions/new"><Camera size={22} aria-hidden="true" />拍一样东西</Link></FirstMeeting> : <>

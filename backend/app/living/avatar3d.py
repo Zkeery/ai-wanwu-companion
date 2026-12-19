@@ -54,7 +54,7 @@ def _kind(value):
 
 
 def resolve_avatar3d(character_id: int, *, label: str, category: str = 'unknown',
-                     visual_features: str = '') -> dict:
+                     visual_features: str = '', biped: dict | None = None) -> dict:
     """Pure resolver. Callers deliberately cannot pass names, persona or messages."""
     if type(character_id) is not int or character_id <= 0:
         raise ValueError('character_id must be a positive integer')
@@ -80,7 +80,7 @@ def resolve_avatar3d(character_id: int, *, label: str, category: str = 'unknown'
     body = colors[0] if colors else palette[seed % 2]
     accent = colors[1] if len(colors) > 1 else palette[1 if body != palette[1] else 0]
     return dict(version=1, kind=kind, body=body, accent=accent, detail=palette[2],
-                seed=seed, source=SOURCE)
+                seed=seed, source=SOURCE, **({'biped': biped} if biped else {}))
 
 
 def gathering_avatars(conn, g: dict, uid: str) -> dict[int, dict]:
@@ -89,6 +89,7 @@ def gathering_avatars(conn, g: dict, uid: str) -> dict[int, dict]:
         return {}
     from sqlalchemy import and_, select
     from app.living.gatherings import visits
+    from app.living.biped import saved_design
     from app.models.models import Character, Object
 
     participants = {c['id']: c for c in g['companions'].values()
@@ -97,7 +98,7 @@ def gathering_avatars(conn, g: dict, uid: str) -> dict[int, dict]:
     if not participants:
         return {}
     rows = conn.execute(select(Character.id, Character.owner_id, Object.label,
-            Object.category, Object.visual_features)
+            Object.category, Object.visual_features, Character.generation_brief_json, Character.image_path)
         .join(Object, Object.id == Character.object_id)
         .join(visits, and_(visits.c.character_id == Character.id,
                           visits.c.owner_id == Character.owner_id,
@@ -105,5 +106,5 @@ def gathering_avatars(conn, g: dict, uid: str) -> dict[int, dict]:
         .where(Character.id.in_(participants), Character.status == 'ready',
                Character.current_space_id == g['id'])).mappings()
     return {row['id']: resolve_avatar3d(row['id'], label=row['label'], category=row['category'],
-                                      visual_features=row['visual_features'])
+                                      visual_features=row['visual_features'], biped=saved_design(row['generation_brief_json'], row['image_path']))
             for row in rows if row['owner_id'] == participants[row['id']]['owner_id']}

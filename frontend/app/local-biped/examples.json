@@ -1,0 +1,226 @@
+[
+  {
+    "name": "马克杯",
+    "features": "天蓝色陶瓷，白色圆点",
+    "design": {
+      "version": 1,
+      "form": "cup",
+      "body": "#69adde",
+      "accent": "#eee9df",
+      "variant": 180,
+      "material": "gloss",
+      "pattern": "dot",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "日记本",
+    "features": "紫色封皮，黄色星星",
+    "design": {
+      "version": 1,
+      "form": "pages",
+      "body": "#9868af",
+      "accent": "#e3c56a",
+      "variant": 200,
+      "material": "satin",
+      "pattern": "star",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "闹钟",
+    "features": "珊瑚红金属，金色双铃",
+    "design": {
+      "version": 1,
+      "form": "clock",
+      "body": "#ce5349",
+      "accent": "#d9a245",
+      "variant": 213,
+      "material": "metal",
+      "pattern": "plain",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "盆栽",
+    "features": "墨绿叶片，浅绿条纹",
+    "design": {
+      "version": 1,
+      "form": "plant",
+      "body": "#235748",
+      "accent": "#9ddac0",
+      "variant": 181,
+      "material": "satin",
+      "pattern": "stripe",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "台灯",
+    "features": "橘色灯罩，米白滚边",
+    "design": {
+      "version": 1,
+      "form": "lamp",
+      "body": "#e2a15e",
+      "accent": "#f2e7ce",
+      "variant": 91,
+      "material": "satin",
+      "pattern": "plain",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "耳机",
+    "features": "黑色耳机，银色金属外壳",
+    "design": {
+      "version": 1,
+      "form": "headphones",
+      "body": "#45444e",
+      "accent": "#b9c5ca",
+      "variant": 127,
+      "material": "metal",
+      "pattern": "plain",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "相机",
+    "features": "青绿色机身，橘色快门",
+    "design": {
+      "version": 1,
+      "form": "camera",
+      "body": "#287d80",
+      "accent": "#e2a15e",
+      "variant": 199,
+      "material": "satin",
+      "pattern": "plain",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "背包",
+    "features": "深蓝色布包，黄色口袋",
+    "design": {
+      "version": 1,
+      "form": "bag",
+      "body": "#324877",
+      "accent": "#e3c56a",
+      "variant": 83,
+      "material": "soft",
+      "pattern": "plain",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "水瓶",
+    "features": "浅粉色瓶身，白色盖子",
+    "design": {
+      "version": 1,
+      "form": "bottle",
+      "body": "#f1acba",
+      "accent": "#eee9df",
+      "variant": 23,
+      "material": "satin",
+      "pattern": "plain",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "音箱",
+    "features": "原木外壳，深绿旋钮",
+    "design": {
+      "version": 1,
+      "form": "speaker",
+      "body": "#ba8353",
+      "accent": "#235748",
+      "variant": 49,
+      "material": "wood",
+      "pattern": "plain",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "显示器",
+    "features": "银色金属边框",
+    "design": {
+      "version": 1,
+      "form": "screen",
+      "body": "#b9c5ca",
+      "accent": "#e4a044",
+      "variant": 111,
+      "material": "metal",
+      "pattern": "plain",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "向日葵",
+    "features": "黄色花瓣，棕色花心",
+    "design": {
+      "version": 1,
+      "form": "flower",
+      "body": "#e3c56a",
+      "accent": "#a88668",
+      "variant": 102,
+      "material": "satin",
+      "pattern": "plain",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "苹果",
+    "features": "红色，绿色叶片",
+    "design": {
+      "version": 1,
+      "form": "fruit",
+      "body": "#d77d75",
+      "accent": "#6ca572",
+      "variant": 221,
+      "material": "satin",
+      "pattern": "plain",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "毛衣",
+    "features": "浅紫色针织，白色格纹",
+    "design": {
+      "version": 1,
+      "form": "coat",
+      "body": "#b69acf",
+      "accent": "#eee9df",
+      "variant": 179,
+      "material": "soft",
+      "pattern": "check",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "毛绒熊",
+    "features": "棕色毛绒，米白爱心",
+    "design": {
+      "version": 1,
+      "form": "ears",
+      "body": "#a88668",
+      "accent": "#f2e7ce",
+      "variant": 15,
+      "material": "soft",
+      "pattern": "heart",
+      "shape": "natural"
+    }
+  },
+  {
+    "name": "收藏盒",
+    "features": "圆形，薄荷绿和粉色条纹",
+    "design": {
+      "version": 1,
+      "form": "other",
+      "body": "#9ddac0",
+      "accent": "#efa3b8",
+      "variant": 162,
+      "material": "satin",
+      "pattern": "stripe",
+      "shape": "round"
+    }
+  }
+]

@@ -47,7 +47,7 @@ function setup() {
 }
 
 const speechAudit = vi.hoisted(() => ({ say: vi.fn() }));
-vi.mock('../lib/living-home-local-speech', () => ({ createHomeLocalSpeech: () => ({ say: speechAudit.say, pause() {}, off() {}, dispose() {}, async enable() { return false; }, getSnapshot: () => ({ enabled:false, speaking:false, status:'off', available:false, voiceName:null, currentCaption:null }) }) }));
+vi.mock('../lib/living-home-local-speech', () => ({ createHomeLocalSpeech: () => ({ say: speechAudit.say, retain() {}, pause() {}, off() {}, dispose() {}, async enable() { return false; }, getSnapshot: () => ({ enabled:false, speaking:false, status:'off', available:false, voiceName:null, currentCaption:null }) }) }));
 
 beforeEach(() => { speechAudit.say.mockReset(); });
 it('shows shared discard captions with audio disabled and requests the same event only once', () => {

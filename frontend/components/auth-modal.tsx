@@ -21,7 +21,8 @@ export function GuestEntry({ onGuest, onLogin, busy = false }: { onGuest: () => 
   const invite = process.env.NEXT_PUBLIC_AUTH_MODE === 'invite';
   return <>
     <button className="button hero-cta" type="button" disabled={busy} onClick={onGuest}><Sparkles size={21} />立即体验</button>
-    <button className="guest-login" type="button" disabled={busy} onClick={onLogin}>{invite ? '已有账号？用邀请码登录' : '已有账号？登录'}</button>
+    <p className="guest-explainer">体验账号里的伙伴不会转到其他账号，退出后无法找回。</p>
+    <button className="guest-login" type="button" disabled={busy} onClick={onLogin}>{invite ? '已有账号？用邀请码登录' : '手机号注册或登录'}</button>
   </>;
 }
 
@@ -96,7 +97,7 @@ function SmsAuthModal({ onClose, onLoggedIn }: { onClose: () => void; onLoggedIn
   }
 
   return <Modal title="进入我的小世界" close={onClose}>
-    <p className="modal-copy">用手机号登录，你的伙伴、聊天和花园都会安全地跟着你。</p>
+    <p className="modal-copy">首次验证手机号会自动注册。下次用同一手机号登录，就能回到自己的小院。</p>
     <form className="auth-form" onSubmit={e => { e.preventDefault(); void login(); }}>
       <label className="field">
         <span className="field-label"><Phone size={15} />手机号</span>

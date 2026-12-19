@@ -1,0 +1,207 @@
+.corner {
+  display: grid;
+  grid-template-columns: minmax(180px, 24%) 1fr auto;
+  align-items: center;
+  gap: clamp(14px, 2.6vw, 32px);
+  margin-block: 16px;
+  padding: 14px clamp(16px, 2.5vw, 28px);
+  color: #523e31;
+  border: 1px solid #ebd5b7;
+  border-radius: 24px;
+  background: linear-gradient(108deg, #ffedc8, #fffaef 46%, #fbf3e4);
+  box-shadow: 0 3px 0 #bc805919;
+}
+.desk {
+  position: relative;
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-end;
+  padding-top: 8px;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 45% 80%, #ffd28c85, transparent 75%);
+}
+.desk::before {
+  content: '';
+  position: absolute;
+  inset: auto 0 3px;
+  height: 26px;
+  background: linear-gradient(#edbf87, #dc9a60 42%, #bb7746 43%, #a6663c 53%, #bd7f52);
+  border: 1px solid #aa683d;
+  border-radius: 7px 7px 12px 12px;
+  box-shadow: 0 4px 4px #894d2e25;
+  z-index: -1;
+}
+.book {
+  position: absolute;
+  bottom: 24px;
+  width: 20%;
+  height: 11px;
+  z-index: -1;
+  background: linear-gradient(90deg,#fffefa, #ffefcb 47%, #b77d55 50%, #ffefcb 53%, #fffefa);
+  transform: perspective(30px) rotateX(42deg);
+  border-radius: 45% 45% 2px 2px;
+  box-shadow: 0 2px #fff6e9, 0 4px #407570;
+}
+.person {
+  min-width: 0;
+  width: 43%;
+  text-align: center;
+}
+.portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: 0 auto -4px;
+  width: min(100%, 64px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 3px solid #fff9e9;
+  background: #f9d793;
+  color: #8e602d;
+  box-shadow: 0 3px 5px #905a3438;
+  overflow: hidden;
+  transition: transform .2s;
+}
+.person:last-child .portrait { background: #b7e4df; color: #20675f; }
+.portrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.person[data-speaking=true] .portrait {
+  transform: translateY(-5px);
+  box-shadow: 0 0 0 3px #188378, 0 5px 12px #306d5544;
+}
+.person span {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  padding: 3px 6px;
+  border-radius: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: white;
+  background: #79472e;
+  font-size: 12px;
+  font-weight: 700;
+}
+.person[data-speaking=true] span { background: #11665d; }
+.copy { min-width: 0; overflow-wrap: anywhere; }
+.heading, .control, .note { display: flex; align-items: center; gap: 8px; }
+.heading { color: #94572e; font-size: 14px; margin-bottom: 5px; }
+.heading span { font-size: 12px; color: #796353; }
+.copy h3 { margin: 0; font-size: 19px; line-height: 1.5; }
+.copy p, .note { margin: 3px 0; font-size: 14px; color: #70594a; line-height: 1.6; }
+.note { margin: 12px 0; font-size: 13px; flex-wrap: wrap; }
+.bubble {
+  position: relative;
+  background: #fff;
+  padding: 12px 15px;
+  border-radius: 16px;
+  line-height: 1.65;
+  box-shadow: 0 2px 5px #915a341a;
+}
+.bubble::before {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  left: -5px;
+  top: calc(50% - 6px);
+  background: white;
+  transform: rotate(45deg);
+}
+.bubble strong, .recap strong { color: #13665f; margin-right: .65em; }
+.copy .mine {
+  display: table;
+  margin: 6px 0 8px auto;
+  padding: 5px 12px;
+  border-radius: 14px 14px 2px;
+  background: #d8efe8;
+  color: #124e48;
+}
+.mine strong { margin-right: .5em; }
+.options, .prompt, .options button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.options {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: -6px;
+  padding-top: 12px;
+  border-top: 1px solid #ead6b7;
+  scroll-margin-block: 12px 112px;
+  outline: none;
+}
+.options button {
+  justify-content: center;
+  min-height: 44px;
+  padding: 7px 16px;
+  border-radius: 20px;
+  border: 1px solid #d8be99;
+  background: #fffefa;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: #694429;
+  cursor: pointer;
+}
+.options .join { color: white; background: #166f65; border-color: #16675d; }
+.prompt { margin-right: auto; font-size: 14px; }
+.prompt button { border: none; background: transparent; gap: 0; padding-inline: 5px; color: #16675d; }
+.options button:hover { border-color: #16675d; box-shadow: 0 2px 0 #16675d; }
+.options button:focus-visible, .control:focus-visible { outline: 3px solid #165c53; outline-offset: 3px; }
+.options button:active { transform: translateY(1px); }
+.actions { display: grid; gap: 10px; }
+.control {
+  cursor: pointer;
+  justify-content: center;
+  padding: 0 17px;
+  min-width: 134px;
+  min-height: 44px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  border: 1px solid #16675d;
+  border-radius: 24px;
+  color: #fff;
+  background: #166f65;
+  box-shadow: 0 3px #104c47;
+  /* The label and fill switch together when this becomes the stop button. */
+  transition-property: transform, box-shadow;
+}
+/* Keep white labels legible over the global toy theme's pale hover fill. */
+.corner .control[data-playing=false]:is(:hover, :active),
+.corner .options .join:is(:hover, :active) {
+  color: #fff;
+  background: #105e55;
+  box-shadow: 0 3px #104c47;
+}
+.corner .control[data-playing=true]:is(:hover, :active) {
+  color: #185a53;
+  background: #e0f5f0;
+  box-shadow: 0 2px #bbdbd4;
+}
+.control:active { transform: translateY(2px); box-shadow: none; }
+.control[data-playing=true] { background: white; color: #185a53; box-shadow: 0 2px #bbdbd4; }
+@media (max-width: 760px) {
+  .actions { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .actions .control { min-width: 0; padding-inline: 4px; font-size: 13px; gap: 4px; }
+  .corner { grid-template-columns: 1fr; gap: 10px; }
+  .desk { width: min(100%, 220px); justify-self: center; }
+  .bubble::before { top: -5px; left: 50%; }
+  .options { padding-top: 8px; margin-top: 0; }
+  .prompt { flex-basis: 100%; justify-content: space-between; }
+  .options > button { flex: 1 1 auto; padding-inline: 6px; }
+  .prompt + button { flex-basis: 100%; }
+}
+@media (max-width: 760px) and (max-height: 760px) {
+  .corner { grid-template-columns: minmax(0, 1fr) 122px; gap: 8px; padding: 10px; }
+  .actions { grid-area: 1 / 2; grid-auto-flow: row; }
+  .copy { grid-area: 2 / 1 / 3 / -1; }
+  .person span { padding-inline: 3px; font-size: 11px; }
+  .bubble::before { left: 24%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portrait { transition: none; }
+}

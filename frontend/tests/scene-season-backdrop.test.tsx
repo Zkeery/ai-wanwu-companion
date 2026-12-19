@@ -82,11 +82,16 @@ it.each(['home', 'forest'] as SeasonalScene[])('keeps %s artwork and retry insid
 });
 it.each(['home', 'forest'] as SeasonalScene[])('lets one account manage the season and plants in its shared %s home', async scene => {
   render(<LivingScene space={{ ...space(scene), mode: 'shared', companion_id: null }} onChange={vi.fn()} />);
+  if(scene==='home') fireEvent.click(screen.getByRole('button',{name:'植物照料'}));
   expect(screen.getByRole('region', { name: '植物照料总览' })).toBeInTheDocument();
+  if(scene==='home') fireEvent.click(screen.getByRole('button',{name:'四季'}));
   await preview();
   fireEvent.click(screen.getByRole('button', { name: '确认设置' }));
   await screen.findByText('四季已保存，场景现在生效。');
-  expect(screen.getByRole('group', { name: '场景' })).toHaveAttribute('data-season', 'autumn');
+  if (scene === 'home') {
+    expect(screen.queryByRole('group', { name: '场景' })).toBeNull();
+    expect(screen.getByLabelText('午后小院')).toHaveAttribute('data-season','autumn');
+  } else expect(screen.getByRole('group', { name: '场景' })).toHaveAttribute('data-season', 'autumn');
   expect(seasonApi.save).toHaveBeenCalledExactlyOnceWith(scene, autumn.settings, 0, expect.any(String), expect.any(AbortSignal));
   expect(api.living.action).not.toHaveBeenCalled();
 });

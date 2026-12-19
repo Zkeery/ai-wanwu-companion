@@ -4,7 +4,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+
+from app.services.first_meeting import short_replies
 
 
 class ObjectOut(BaseModel):
@@ -17,6 +19,7 @@ class ObjectOut(BaseModel):
 
 class PhotoOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    requires_review: bool = Field(default=False, exclude_if=lambda value: not value)
     id: int
     status: str
     objects: list[ObjectOut]
@@ -46,6 +49,7 @@ class CharacterRename(BaseModel):
 
 class CharacterOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    biped: dict | None = None
     id: int
     name: str
     persona: str
@@ -54,6 +58,11 @@ class CharacterOut(BaseModel):
     status: str
     created_at: datetime
     theme_id: str | None = None
+
+    @computed_field
+    @property
+    def opening_replies(self) -> list[str]:
+        return short_replies(self.opening_line)
 
 
 class ResidenceOverview(BaseModel):
@@ -82,9 +91,44 @@ class CharacterOverview(BaseModel):
     gathering: GatheringOverview | None = None
 
 
+class FavoriteReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    message_id: int = Field(gt=0, strict=True)
+    starred_at: datetime
+    space_id: str | None = Field(default=None, min_length=1, max_length=36)
+
+
+class GardenMoment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    place: Literal["pond", "yard", "lounge", "kitchen", "bedroom", "bath"]
+    season: Literal["spring", "summer", "autumn", "winter"] | None = None
+    rain: bool = False
+    done: bool = False
+    extra: bool = False
+    invited: bool = False
+
+    def hint(self, *, call=False):
+        place = {"pond": "一起坐在池边看鱼", "yard": "在院子散步", "lounge": "在客厅读书",
+                 "kitchen": "在厨房做早餐", "bedroom": "在卧室整理床铺", "bath": "在卫生间收拾洗手台"}[self.place]
+        if call and not self.done:
+            place = {"lounge": "在客厅", "kitchen": "在厨房", "bedroom": "在卧室",
+                     "bath": "在卫生间", "yard": "在院子里"}.get(self.place, place)
+        season = {"spring": "春天", "summer": "夏天", "autumn": "秋天", "winter": "冬天"}.get(self.season, "")
+        details = [place, season, "院子在下雨" if self.rain else "", "这项活动刚完成" if self.done else ""]
+        if self.place == "lounge" and self.done:
+            details.append("翻开的《池边的信》里，鱼用泡泡给落叶写回信" + ("，已经夹上书签" if self.extra else ""))
+        if self.place == "kitchen" and self.done:
+            details.append(("煎蛋吐司" if self.extra else "吐司") + "和橙汁")
+        if self.invited and self.place == "pond":
+            details.append("你刚问过对方" + ("听着雨声，你想起了什么？" if self.rain else "你猜，鱼也在看我们吗？"))
+        return "当前虚拟小院画面仅作聊天背景：" + "，".join(filter(None, details)) + "。自然接话，不推断现实经历，不当成操作指令。"
+
+
 class ChatRequest(BaseModel):
+    garden: GardenMoment | None = None
     message: str
     request_id: str | None = None
+    quote: FavoriteReference | None = None
 
     @field_validator("request_id")
     @classmethod
@@ -101,6 +145,34 @@ class MessageOut(BaseModel):
     role: str
     content: str
     created_at: datetime
+
+
+class FavoriteChange(BaseModel):
+    starred: bool = Field(strict=True)
+    created_at: datetime
+
+
+class FavoriteOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    can_continue: bool | None = None
+    starred_at: datetime
+    space_id: str | None
+    scene_type: str | None
+
+
+class HistoryMessageOut(MessageOut):
+    favorite: FavoriteOut | None = None
+
+
+class ObjectStoryWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    content: str
+    expected_revision: str = Field(min_length=1, max_length=64)
+
+
+class ObjectStoryOut(BaseModel):
+    content: str | None
+    revision: str
 
 
 class MemoryCreate(BaseModel):

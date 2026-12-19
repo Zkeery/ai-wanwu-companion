@@ -62,6 +62,11 @@ class PhotoRequest(Base):
 class Character(Base):
     __tablename__ = "characters"
 
+    @property
+    def biped(self) -> dict | None:
+        from app.living.biped import saved_design
+        return saved_design(self.generation_brief_json, self.image_path) if self.status == "ready" else None
+
     id: Mapped[int] = mapped_column(primary_key=True)
     object_id: Mapped[int] = mapped_column(ForeignKey("objects.id"))
     owner_id: Mapped[str | None] = mapped_column(
@@ -218,6 +223,33 @@ class Message(Base):
     character: Mapped["Character"] = relationship(back_populates="messages")
 
 
+class MessageMark(Base):
+    """Optional original private location and a removable star. No text copy."""
+    __tablename__ = "message_marks"
+
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True)
+    space_id: Mapped[str | None] = mapped_column(String(36))
+    scene_type: Mapped[str | None] = mapped_column(String(16))
+    starred_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class StoryUse(Base):
+    """Private turn provenance. Keep the version even after the story is removed."""
+    __tablename__ = "story_uses"
+
+    message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), primary_key=True)
+    revision: Mapped[str] = mapped_column(String(36))
+
+
+class ObjectStory(Base):
+    """One opt-in story per companion. Kept outside general memory and profile data."""
+    __tablename__ = "object_stories"
+
+    character_id: Mapped[int] = mapped_column(ForeignKey("characters.id", ondelete="CASCADE"), primary_key=True)
+    content: Mapped[str] = mapped_column(Text)
+    revision: Mapped[str] = mapped_column(String(36))
+
+
 class Memory(Base):
     __tablename__ = "memories"
 
@@ -283,6 +315,21 @@ class SceneAgentChat(Base):
     status: Mapped[str] = mapped_column(String(16), default="running")
     result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class ChatIntentDecision(Base):
+    """One reserved Decisions call per owner/request; never stores raw prompts."""
+    __tablename__ = "chat_intent_decisions"
+    __table_args__ = (UniqueConstraint("owner_id", "request_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    character_id: Mapped[int] = mapped_column(ForeignKey("characters.id", ondelete="CASCADE"))
+    source_message_id: Mapped[int] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"))
+    request_id: Mapped[str] = mapped_column(String(36))
+    message_hash: Mapped[str] = mapped_column(String(64))
+    binding_json: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class GenerationCredits(Base):

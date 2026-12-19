@@ -1,3 +1,6 @@
+import { cameraWalker } from './biped-camera';
+import type { BipedDesign } from './biped-design';
+import { trackedStride } from './biped-travel';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { LivingAvatarMesh } from './living-meshes';
@@ -8,8 +11,10 @@ import { softCompanionShadow, TOON_SCENE } from './living-scene-toon';
 import { SCENE_SCALE } from './living-scene-scale';
 import { applyCompanionToon } from './living-companion-toon';
 import { attachMeshoptDecoder, forgetCourtyardMesh, loadCourtyardMeshBuffer } from './living-mesh-cache';
+import { bindCompanionWalk, companionWalk } from './living-companion-walk';
 
-export type CourtyardCompanion = { id: number; portrait?: string; courtyard_figure?: 'pending' | 'ready' | 'failed' };
+const bipeds=new WeakMap<THREE.Group,{actor:ReturnType<typeof cameraWalker>;stride:ReturnType<typeof trackedStride>;last:number;elapsed:number}>();
+export type CourtyardCompanion = { biped?: BipedDesign; id: number; portrait?: string; courtyard_figure?: 'pending' | 'ready' | 'failed'; localMeshPreview?: string };
 type Hop = { x: number; z: number; fromX: number; fromZ: number; toX: number; toZ: number; started: number; active: boolean; pending: number };
 
 const HOP_DISTANCE = 0.42;
@@ -196,12 +201,13 @@ export function updateCourtyardFigure(
   figure.group.userData.softHome = softHome;
   const portrait = companion.portrait && companion.portrait.startsWith('/uploads/') ? companion.portrait : '';
   const ready = companion.courtyard_figure === 'ready';
-  const sameFigure = (sceneType === 'home' || toon) && (!!portrait || ready);
+  const design=companion.biped;
+  const sameFigure = !!design || (sceneType === 'home' || toon) && (!!portrait || ready);
   const loaded = !!figure.group.getObjectByName('courtyard-standee') || !!figure.group.getObjectByName('courtyard-mesh');
   for (const part of parts(avatar)) part.visible = !(sameFigure && loaded);
   figure.group.visible = sameFigure;
   if (!sameFigure) return;
-  const key = ready ? `mesh:${companion.id}` : `standee:${portrait}`;
+  const key = design ? 'biped:'+companion.id+JSON.stringify(design) : ready ? `mesh:${companion.id}` : `standee:${portrait}`;
   const showPortrait = (token: number, tokenValue: string) => {
     const controller = new AbortController();
     void privateImageBlob(portrait, tokenValue, controller.signal).then(async blob => {
@@ -219,16 +225,35 @@ export function updateCourtyardFigure(
   if (figure.key !== key) {
     figure.key = key; figure.mode = ready ? 'mesh' : 'standee';
     const token = ++figure.token;
+    if(bipeds.delete(figure.group) || design) clear(figure.group);
+    if(design){
+      const actor=cameraWalker(design);
+      const wrapper=new THREE.Group();
+      wrapper.name='courtyard-mesh';
+      wrapper.add(actor.root);
+      wrapper.scale.setScalar(SCENE_SCALE.authoredFigureHeight/1.95);
+      figure.group.add(wrapper);
+      shadow(figure.group,.87);
+      figure.mode='mesh';
+      bipeds.set(figure.group,{actor,stride:trackedStride(design),last:now,elapsed:0});
+      for(const part of parts(avatar)) part.visible=false;
+    }
     const tokenValue = getToken();
-    if (portrait && tokenValue) showPortrait(token, tokenValue);
-    if (ready && tokenValue) {
+    // Fixed local acceptance asset only. Does not change generated models, auth or public APIs.
+    const localMesh = process.env.NODE_ENV === 'development' && companion.localMeshPreview === '/partner/local-blender-home/assets/companion'
+      ? companion.localMeshPreview : '';
+    if (!design && portrait && tokenValue) showPortrait(token, tokenValue);
+    if (!design && ready && (tokenValue || localMesh)) {
       const showDownloadedMesh = (bytes: ArrayBuffer) => new Promise<void>((resolve, reject) => {
         if (token !== figure.token) return resolve();
         const loader = new GLTFLoader();
         const parse = () => loader.parse(bytes, '', gltf => {
           if (token !== figure.token) return resolve();
+          const rigged = localMesh && gltf.animations?.some(clip => clip.name === 'XiaoqWalk');
+          if (localMesh && !rigged) gltf.scene.rotation.y = Math.PI / 2;
           figure.mode = 'mesh';
           showMesh(figure.group, gltf.scene);
+          if (rigged) bindCompanionWalk(gltf.scene, gltf.animations);
           invalidate?.();
           resolve();
         }, () => reject(new Error('mesh')));
@@ -236,6 +261,15 @@ export function updateCourtyardFigure(
       });
       const loadMesh = () => {
       if (token !== figure.token || getToken() !== tokenValue) return;
+      if (localMesh) {
+        void fetch(localMesh).then(response => {
+          if (!response.ok) throw new Error('mesh');
+          return response.arrayBuffer();
+        }).then(showDownloadedMesh).catch(() => {
+          if (token === figure.token && portrait && tokenValue) showPortrait(token, tokenValue);
+        });
+        return;
+      }
       void loadCourtyardMeshBuffer(companion.id, authHeaders(tokenValue)).then(async downloaded => {
         try { await showDownloadedMesh(downloaded.bytes); }
         catch {
@@ -251,6 +285,18 @@ export function updateCourtyardFigure(
     }
   }
   const lying = Math.abs(avatar.root.rotation.x) > 0.35;
+  const live=bipeds.get(figure.group);
+  const height=softHome?SCENE_SCALE.companionHeight:SCENE_SCALE.authoredFigureHeight*(toon?TOON_SCENE.companionScale:1);
+  if(live){
+    if(motion)live.elapsed+=Math.max(0,now-live.last);
+    live.actor.apply(live.stride(avatar.root.position,avatar.root.rotation.y,height/1.95,
+      Math.max(0,now-live.last),motion&&!lying&&!avatar.root.userData.roomRestSeat),live.elapsed);
+    live.last=now;
+  }
+  const model = figure.group.getObjectByName('courtyard-mesh');
+  const gait = model && companionWalk(model);
+  const gaitFrame = gait?.sample({ now, position: avatar.root.getWorldPosition(new THREE.Vector3()), motion, suspended: lying || !!avatar.root.userData.roomRestSeat });
+  figure.group.userData.companionWalk = gaitFrame ?? null;
   const mark = figure.group.getObjectByName('courtyard-zzz');
   if (lying) {
     if (!mark) figure.group.add(sleepMark());
@@ -281,23 +327,33 @@ export function updateCourtyardFigure(
     }
     return;
   }
-  const place = courtyardHop(figure.hop, now, avatar.root.position.x, avatar.root.position.z);
-  figure.group.position.set(0, figure.mode === 'mesh' ? 0 : place.y, 0);
+  if(live){
+    const {x,y,z}=avatar.root.scale;
+    const normalize=(v:number)=>height/SCENE_SCALE.authoredFigureHeight/Math.max(.001,Math.abs(v));
+    figure.group.rotation.set(0,0,0);
+    figure.group.scale.set(normalize(x),normalize(y),normalize(z));
+    figure.group.position.set(0,-Number(avatar.root.userData.visualGroundLift??0)/Math.max(.001,y),0);
+    return;
+  }
+  const place = gaitFrame ? { y: -Number(avatar.root.userData.visualGroundLift ?? 0) / Math.max(.001, avatar.root.scale.y), active: gaitFrame.moving }
+    : courtyardHop(figure.hop, now, avatar.root.position.x, avatar.root.position.z);
+  figure.group.position.set(0, figure.mode === 'mesh' && !gaitFrame ? 0 : place.y, 0);
   const world = avatar.root.getWorldPosition(new THREE.Vector3());
   const facingCamera = Math.atan2(camera.position.x - world.x, camera.position.z - world.z);
   const roamLook = avatar.root.userData.roamLook === true;
-  const lookAtViewer = !place.active && !avatar.root.userData.roomRestSeat && (roamLook || (softHome && avatar.root.userData.homeRegion === 'outdoor'));
+  const lookAtViewer = !place.active && (!gaitFrame || gaitFrame.amplitude < .05) && !avatar.root.userData.roomRestSeat && (roamLook || (softHome && avatar.root.userData.homeRegion === 'outdoor'));
   const desired = figure.mode === 'standee' || lookAtViewer ? facingCamera : avatar.root.rotation.y;
   const delta = Math.atan2(Math.sin(desired - figure.yaw), Math.cos(desired - figure.yaw));
   if (figure.mode === 'standee') figure.yaw = desired;
+  else if (gaitFrame?.moving) figure.yaw = desired;
   else figure.yaw += Math.max(-0.08, Math.min(0.08, delta));
   const idle = !place.active && motion;
   // An authored home model stands on its real feet. Swaying it about the
   // bounding-box origin tilts one foot below the lawn; retain upright breathing.
   figure.group.rotation.set(0, figure.yaw - avatar.root.rotation.y, idle && figure.mode !== 'mesh' && !softHome ? Math.sin(now * 0.8 + companion.id) * 0.045 : 0);
   const breath = idle ? 1 + Math.sin(now * 1.7 + companion.id) * 0.018 : 1;
-  const squash = place.active ? 1 - Math.sin(Math.PI * Math.min(1, (now - figure.hop.started) / HOP_SECONDS)) * 0.05 : breath;
-  figure.group.scale.set(place.active ? 1.03 : 1, squash, place.active ? 1.03 : 1);
+  const squash = gaitFrame ? 1 : place.active ? 1 - Math.sin(Math.PI * Math.min(1, (now - figure.hop.started) / HOP_SECONDS)) * 0.05 : breath;
+  figure.group.scale.set(place.active && !gaitFrame ? 1.03 : 1, squash, place.active && !gaitFrame ? 1.03 : 1);
   if (softHome) {
     const body = figure.group.getObjectByName('courtyard-standee');
     const authoredHeight = body ? SCENE_SCALE.authoredStandeeHeight : SCENE_SCALE.authoredFigureHeight;
@@ -305,5 +361,5 @@ export function updateCourtyardFigure(
     // Cancel it for the authored asset so every companion uses the same world ruler.
     figure.group.scale.multiplyScalar(SCENE_SCALE.companionHeight / (authoredHeight * Math.max(.001,Math.abs(avatar.root.scale.y))));
   } else if (toon && avatar.root.userData.homeRegion !== 'indoor' && avatar.root.userData.homeRegion !== 'bedroom') figure.group.scale.multiplyScalar(TOON_SCENE.companionScale);
-  if (toon && groundShadow) groundShadow.position.y = (.012 - place.y) / figure.group.scale.y;
+  if (toon && groundShadow) groundShadow.position.y = (.012 - (gaitFrame ? 0 : place.y)) / figure.group.scale.y;
 }
